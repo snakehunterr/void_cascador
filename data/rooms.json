@@ -1,0 +1,80 @@
+[
+  {
+    "name": "Space View Room",
+    "exolizer_count": 3,
+    "backdrop": ["BackDropSpace"],
+    "bridges": 78
+  },
+  {
+    "name": "Hall Of Legems",
+    "exolizer_count": 3,
+    "backdrop": ["DuviriBackdrop"],
+    "bridges": 87
+  },
+  {
+    "name": "Brig",
+    "exolizer_count": 3,
+    "backdrop": ["DuviriBackdrop"],
+    "bridges": 105
+  },
+  {
+    "name": "Agri-Zone",
+    "exolizer_count": 3,
+    "backdrop": ["DuviriBackdrop"],
+    "bridges": 119
+  },
+  {
+    "name": "Albrecht Park 2",
+    "exolizer_count": 4,
+    "backdrop": ["DuviriBackdrop", "IntParkBBackdrop", "IntParkBackdrop"],
+    "bridges": 120
+  },
+  {
+    "name": "Habitation zone",
+    "exolizer_count": 3,
+    "backdrop": ["DuviriBackdrop", "IntLivingQuartersBackdrop"],
+    "bridges": 142
+  },
+  {
+    "name": "Lunaro Court",
+    "exolizer_count": 3,
+    "backdrop": ["DuviriBackdrop", "IntLunaroCourtBackdrop"],
+    "bridges": 144
+  },
+  {
+    "name": "Angel Roost",
+    "exolizer_count": 4,
+    "backdrop": ["DuviriBackdrop"],
+    "bridges": 162
+  },
+  {
+    "name": "Amphitheatre",
+    "exolizer_count": 3,
+    "backdrop": ["DuviriBackdrop"],
+    "bridges": 164
+  },
+  {
+    "name": "Albrecht Park",
+    "exolizer_count": 4,
+    "backdrop": ["DuviriBackdrop", "IntParkBackdrop"],
+    "bridges": 226
+  },
+  {
+    "name": "Cargo bay (cargo)",
+    "exolizer_count": 3,
+    "backdrop": ["DuviriBackdrop"],
+    "bridges": 274
+  },
+  {
+    "name": "Shuttle Bay",
+    "exolizer_count": 5,
+    "backdrop": ["DuviriBackdrop", "IntShuttleBayBackdrop"],
+    "bridges": 402
+  },
+  {
+    "name": "Schoolyard",
+    "exolizer_count": 4,
+    "backdrop": ["DuviriBackdrop", "VoidPortalBackdrop"],
+    "bridges": 493
+  }
+]

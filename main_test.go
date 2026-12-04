@@ -1,0 +1,155 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"void_cascador/gui"
+)
+
+func TestRuns(t *testing.T) {
+	rooms, err := catalog()
+	if err != nil || len(rooms) != 13 {
+		t.Fatalf("catalog: %v (%d)", err, len(rooms))
+	}
+	var out bytes.Buffer
+	tr := tracker{rooms: rooms, out: &out}
+	for _, end := range []string{completed, ended} {
+		out.Reset()
+		var frames []gui.Layout
+		tr.publish = func(frame gui.Layout) { frames = append(frames, frame) }
+		tr.line("1 " + cascade + "map.lp")
+		for _, pair := range [][2]int{{8, 142}, {2, 402}, {6, 164}} {
+			tr.line(fmt.Sprintf("HighLevelGraph setup %d implicit bridges for zone %d in 1s", pair[1], pair[0]))
+		}
+		for _, s := range []string{"CompleteHighLevelGrapInit", "CmdShowPauseMenu", "AbortMissionConfirm", "Ready to extract", "TopMenu.lua: Abort: host/no session"} {
+			tr.line(s)
+		}
+		if tr.start == "" || strings.Count(out.String(), "5 → 3 → 3") != 1 {
+			t.Fatal(out.String())
+		}
+		tr.line("2 " + end)
+		tr.line("3 " + ended)
+		want := gui.Layout{{Name: "Shuttle Bay", Count: 5}, {Name: "Amphitheatre", Count: 3}, {Name: "Habitation zone", Count: 3}}
+		if len(frames) != 2 || frames[0] != want || frames[1] != (gui.Layout{}) {
+			t.Fatalf("overlay: %v", frames)
+		}
+		if tr.start != "" || strings.Count(out.String(), "Run ended") != 1 {
+			t.Fatal(out.String())
+		}
+	}
+}
+
+func TestConcurrentAppendAndReset(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "EE.log")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var s stream
+	var out bytes.Buffer
+	tr := tracker{out: &out}
+	buf := make([]byte, 128)
+	poll := func() bool {
+		n, r, e := s.read(path, buf)
+		if e != nil {
+			t.Fatal(e)
+		}
+		s.feed(buf[:n], &tr)
+		return r
+	}
+	done := make(chan error, 1)
+	go func() {
+		for _, b := range []byte("1 " + cascade + "map.lp\r\n2 " + completed + "\n") {
+			if _, e := f.Write([]byte{b}); e != nil {
+				done <- e
+				return
+			}
+		}
+		done <- nil
+	}()
+loop:
+	for {
+		poll()
+		select {
+		case e := <-done:
+			if e != nil {
+				t.Fatal(e)
+			}
+			break loop
+		default:
+		}
+	}
+	poll()
+	poll()
+	if strings.Count(out.String(), "Run ended") != 1 {
+		t.Fatal(out.String())
+	}
+	if e := os.WriteFile(path, bytes.Repeat([]byte("x"), 300), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if !poll() {
+		t.Fatal("missed rewrite")
+	}
+	if e := os.Rename(path, path+".old"); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(path, nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if !poll() || len(s.partial) != 0 {
+		t.Fatal("missed replacement")
+	}
+}
+
+func TestHideAfterDistinctCleanses(t *testing.T) {
+	var out bytes.Buffer
+	var frames []gui.Layout
+	publish := func(f gui.Layout) { frames = append(frames, f) }
+	tr := tracker{out: &out, publish: publish}
+	first := "195.182 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-94.25, -3, -32)"
+	second := "267.702 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-147, 5.25, -26)"
+	tr.line("1 " + cascade + "map.lp")
+	tr.line(graphInit)
+	tr.line(first)
+	tr.line(cleanse + "-94.250,-3,-32)")
+	tr.line(cleanse + "1,2)")
+	if len(frames) != 1 || frames[0] == (gui.Layout{}) {
+		t.Fatal(frames)
+	}
+	tr.line(second)
+	tr.line(second)
+	tr.line("300 " + cleanse + "1,2,3)")
+	for _, msg := range []string{"Overlay shown — room layout ready", "Overlay hidden — two distinct Exolizers cleansed", "#1 cleansed again", "[300] Exolizer #3 cleansed"} {
+		if strings.Count(out.String(), msg) != 1 {
+			t.Fatal(out.String())
+		}
+	}
+	if len(frames) != 2 || frames[1] != (gui.Layout{}) || tr.start == "" {
+		t.Fatal(frames)
+	}
+	tr.line(ended)
+	if len(frames) != 2 || !strings.Contains(out.String(), "Run ended") {
+		t.Fatal(out.String())
+	}
+	tr.line("3 " + cascade + "map.lp")
+	tr.line(graphInit)
+	if len(frames) != 3 || frames[2] == (gui.Layout{}) {
+		t.Fatal(frames)
+	}
+	tr = tracker{out: &out}
+	tr.line("3 " + cascade + "map.lp")
+	tr.line(graphInit)
+	tr.line(first)
+	tr.line(second)
+	tr.publish = publish
+	tr.show("active run detected")
+	if len(frames) != 3 {
+		t.Fatal(frames)
+	}
+}
