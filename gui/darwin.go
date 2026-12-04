@@ -9,14 +9,30 @@ package gui
 #import <QuartzCore/QuartzCore.h>
 #include <stdlib.h>
 
+extern void overlayLog(int warn, char *message);
+
+static void logPanel(int warn, NSString *format, ...) {
+    va_list args;
+    va_start(args, format);
+    NSString *message = [[NSString alloc] initWithFormat:format arguments:args];
+    va_end(args);
+    overlayLog(warn, (char *)message.UTF8String);
+}
+
 static NSPanel *panel;
-static BOOL shown, debugOverlay;
+static NSView *body;
+static CALayer *rim;
+static CAGradientLayer *sweep;
+static unsigned transitionID;
+static const double enterTime = 0.42, exitTime = 0.34, turnTime = 3.6, holdTime = 1.0;
+static BOOL shown, departing, quitting, debugOverlay;
+static NSColor *accent, *yellow;
 enum { TopLeft, TopCenter, TopRight };
 static int position;
 static NSUInteger displayIndex;
 static unsigned refreshID;
 static NSTextField *names[3], *counts[3];
-static const CGFloat side = 112, gap = 6, margin = 16, topMargin = 8;
+static const CGFloat side = 112, gap = 6, margin = 16, topMargin = 4;
 
 static NSTextField *label(NSView *view, NSRect frame, NSFont *font, NSColor *color) {
     NSTextField *field = [NSTextField wrappingLabelWithString:@""];
@@ -37,12 +53,25 @@ static void place(void) {
     CGFloat x = NSMaxX(area) - margin - width;
     if (position == TopLeft) x = NSMinX(area) + margin;
     if (position == TopCenter) x = NSMidX(area) - width / 2;
-    [panel setFrameTopLeftPoint:NSMakePoint(x, NSMaxY(area)-topMargin)];
+    CGFloat top = NSMaxY(screen.frame);
+    if (@available(macOS 12.0, *)) {
+        if (screen.safeAreaInsets.top > 0 &&
+            x + width > NSMaxX(screen.auxiliaryTopLeftArea) &&
+            x < NSMinX(screen.auxiliaryTopRightArea)) {
+            top -= screen.safeAreaInsets.top;
+        }
+    }
+    CGFloat bottom = top - topMargin - NSHeight(body.bounds);
+    NSRect target = NSMakeRect(x, bottom, width, NSMaxY(screen.frame)-bottom);
+    if (!NSEqualRects(target, panel.frame)) [panel setFrame:target display:YES];
 }
 
 static void diagnose(void) {
+    NSRect content = [panel convertRectToScreen:[body convertRect:body.bounds toView:nil]];
+    logPanel(0, @"[overlay] topMargin=%g actualTopGap=%g pt", topMargin,
+          NSMaxY(panel.screen.frame) - NSMaxY(content));
     NSArray *screens = NSScreen.screens;
-    NSLog(@"[overlay] level=%ld space=%d visible=%d display=%ld/%ld frame=%@",
+    logPanel(0, @"[overlay] level=%ld space=%d visible=%d display=%ld/%ld frame=%@",
         (long)panel.level, panel.onActiveSpace,
         !!(panel.occlusionState & NSWindowOcclusionStateVisible),
         panel.screen ? (long)[screens indexOfObject:panel.screen]+1 : 0L,
@@ -56,7 +85,7 @@ static void diagnose(void) {
         if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(__bridge NSString *)kCGWindowBounds], &r)
             || r.size.width < 400 || r.size.height < 300) continue;
         r.origin.y = NSMaxY(NSScreen.screens.firstObject.frame) - CGRectGetMaxY(r);
-        NSLog(@"[front] level=%@ frame=%@ overlaps=%d", w[(__bridge NSString *)kCGWindowLayer],
+        logPanel(0, @"[front] level=%@ frame=%@ overlaps=%d", w[(__bridge NSString *)kCGWindowLayer],
               NSStringFromRect(r), NSIntersectsRect(r,panel.frame));
     }
 }
@@ -74,6 +103,142 @@ static void refresh(void) {
     });
 }
 
+static void makeRim(void) {
+    CGRect rect = body.bounds;
+    rim = [CALayer layer];
+    rim.frame = rect;
+    rim.hidden = YES;
+    CAShapeLayer *mask = [CAShapeLayer layer];
+    mask.frame = rect;
+    CGPathRef path = CGPathCreateWithRoundedRect(CGRectInset(rect,1.5,1.5),12.5,12.5,NULL);
+    mask.path = path;
+    CGPathRelease(path);
+    mask.fillColor = nil;
+    mask.strokeColor = NSColor.whiteColor.CGColor;
+    mask.lineWidth = 3;
+    rim.mask = mask;
+    CGFloat size = ceil(hypot(rect.size.width, rect.size.height))+2;
+    sweep = [CAGradientLayer layer];
+    sweep.bounds = CGRectMake(0,0,size,size);
+    sweep.position = CGPointMake(CGRectGetMidX(rect),CGRectGetMidY(rect));
+    sweep.startPoint = CGPointMake(0,0.5);
+    sweep.endPoint = CGPointMake(1,0.5);
+    yellow = [NSColor colorWithSRGBRed:1 green:0.84 blue:0.22 alpha:1];
+    sweep.colors = @[(__bridge id)[yellow colorWithAlphaComponent:0].CGColor, (__bridge id)yellow.CGColor];
+    sweep.locations = @[@0.42,@0.58];
+    [rim addSublayer:sweep];
+    [body.layer addSublayer:rim];
+}
+
+static void tint(NSColor *color) {
+    for (int i=0;i<3;i++) {
+        counts[i].textColor = color;
+        counts[i].superview.layer.borderColor = [color colorWithAlphaComponent:0.28].CGColor;
+    }
+}
+
+static void resetRim(void) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    rim.hidden = YES;
+    rim.backgroundColor = nil;
+    sweep.hidden = NO;
+    [body.layer removeAnimationForKey:@"pulse"];
+    tint(accent);
+    [rim removeAllAnimations];
+    [sweep removeAllAnimations];
+    [CATransaction commit];
+}
+
+static void highlight(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!shown || !rim.hidden) return;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        rim.hidden = NO;
+        CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        fade.fromValue = @0;
+        fade.toValue = @1;
+        fade.duration = 0.25;
+        [rim addAnimation:fade forKey:@"fade"];
+        CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
+        turn.fromValue = @0;
+        turn.toValue = @(-2*M_PI);
+        turn.duration = turnTime;
+        turn.repeatCount = HUGE_VALF;
+        turn.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+        [sweep addAnimation:turn forKey:@"turn"];
+        [CATransaction commit];
+    });
+}
+
+static void stopApp(void) {
+        [NSApp stop:nil];
+        [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined
+            location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0
+            context:nil subtype:0 data1:0 data2:0] atStart:YES];
+}
+
+static void slide(BOOL entering) {
+    if (shown == entering) return;
+    shown = entering;
+    unsigned token = ++transitionID;
+    if (entering) { place(); resetRim(); }
+    CALayer *layer = body.layer;
+    CGFloat distance = NSHeight(panel.frame);
+    CGFloat from = entering ? distance : 0;
+    if ([layer animationForKey:@"slide"] && layer.presentationLayer)
+        from = layer.presentationLayer.transform.m42;
+    CABasicAnimation *move = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+    move.fromValue = @(from);
+    move.toValue = entering ? @0 : @(distance);
+    move.duration = entering ? enterTime : exitTime;
+    move.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.42 :0 :0.24 :1];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (!entering) {
+        move.fillMode = kCAFillModeForwards;
+        move.removedOnCompletion = NO;
+        [CATransaction setCompletionBlock:^{
+            if (token != transitionID || shown) return;
+            [panel orderOut:nil];
+            resetRim();
+            [layer removeAnimationForKey:@"slide"];
+            departing = NO;
+            if (quitting) stopApp();
+        }];
+    }
+    [layer addAnimation:move forKey:@"slide"];
+    if (entering) refresh();
+    [CATransaction commit];
+}
+
+static void depart(void) {
+    if (!shown || departing) return;
+    departing = YES;
+    unsigned token = ++transitionID;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [rim removeAllAnimations];
+    [sweep removeAllAnimations];
+    sweep.hidden = YES;
+    rim.hidden = NO;
+    rim.backgroundColor = yellow.CGColor;
+    tint(yellow);
+    CAKeyframeAnimation *pulse = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+    pulse.values = @[@1,@0.78,@1,@0.78,@1];
+    CAMediaTimingFunction *ease = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    pulse.timingFunctions = @[ease,ease,ease,ease];
+    pulse.duration = holdTime;
+    [body.layer addAnimation:pulse forKey:@"pulse"];
+    [CATransaction commit];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,holdTime*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
+        if (!departing || token != transitionID) return;
+        [body.layer removeAnimationForKey:@"pulse"];
+        slide(NO);
+    });
+}
+
 static void launch(int corner, int display, int debug) {
   @autoreleasepool {
     [NSApplication sharedApplication];
@@ -81,7 +246,7 @@ static void launch(int corner, int display, int debug) {
     displayIndex = display-1;
     debugOverlay = debug;
     if (displayIndex >= NSScreen.screens.count)
-        NSLog(@"Display %d is unavailable. Using the primary display.",display);
+        logPanel(1, @"Display %d is unavailable. Using the primary display.",display);
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     NSRect frame = NSMakeRect(0,0,3*side+4*gap,side+2*gap);
     panel = [[NSPanel alloc] initWithContentRect:frame
@@ -97,11 +262,17 @@ static void launch(int corner, int display, int debug) {
     if (@available(macOS 13.0, *)) {
         panel.collectionBehavior |= NSWindowCollectionBehaviorCanJoinAllApplications;
     }
-    NSView *root = panel.contentView;
+    panel.animationBehavior = NSWindowAnimationBehaviorNone;
+    panel.hasShadow = NO;
+    panel.contentView.wantsLayer = YES;
+    panel.contentView.layer.masksToBounds = YES;
+    body = [[NSView alloc] initWithFrame:frame];
+    [panel.contentView addSubview:body];
+    NSView *root = body;
     root.wantsLayer = YES;
     root.layer.cornerRadius = 14;
     root.layer.backgroundColor = [NSColor colorWithWhite:0.04 alpha:0.84].CGColor;
-    NSColor *accent = [NSColor colorWithSRGBRed:0.48 green:0.94 blue:0.89 alpha:1];
+    accent = [NSColor colorWithSRGBRed:0.48 green:0.94 blue:0.89 alpha:1];
     for (int i=0;i<3;i++) {
         NSView *tile = [[NSView alloc] initWithFrame:NSMakeRect(gap+i*(side+gap),gap,side,side)];
         tile.wantsLayer = YES;
@@ -115,6 +286,7 @@ static void launch(int corner, int display, int debug) {
         counts[i] = label(tile,NSMakeRect(3,6,side-6,52),
             [NSFont monospacedDigitSystemFontOfSize:40 weight:NSFontWeightBold],accent);
     }
+    makeRim();
     place();
     id observer = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification
         object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){ refresh(); }];
@@ -137,23 +309,25 @@ static void update(const char *a,int x,const char *b,int y,const char *c,int z) 
     NSArray *titles = @[@(a),@(b),@(c)];
     NSArray *values = @[@(x),@(y),@(z)];
     dispatch_async(dispatch_get_main_queue(), ^{
-        shown = [titles[0] length] != 0;
-        if (!shown) { [panel orderOut:nil]; return; }
+        if (![titles[0] length]) { depart(); return; }
+        if (departing) {
+            departing = NO;
+            ++transitionID;
+            resetRim();
+        }
         for (int i=0;i<3;i++) {
             names[i].stringValue = titles[i];
             counts[i].stringValue = [values[i] intValue] ? [values[i] stringValue] : @"?";
         }
-        refresh();
+        slide(YES);
     });
   }
 }
 
 static void finish(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [NSApp stop:nil];
-        [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined
-            location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0
-            context:nil subtype:0 data1:0 data2:0] atStart:YES];
+        quitting = YES;
+        if (!departing) stopApp();
     });
 }
 */
@@ -165,6 +339,8 @@ import (
 )
 
 func init() { runtime.LockOSThread() }
+
+func Highlight() { C.highlight() }
 
 func Run(position Corner, display int, debug bool, watch func(func(Layout))) {
 	corner := C.int(C.TopRight)

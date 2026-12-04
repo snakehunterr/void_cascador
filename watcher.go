@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"void_cascador/gui"
+	"void_cascador/internal/logging"
 )
 
 type run struct {
@@ -23,9 +24,10 @@ type run struct {
 
 type tracker struct {
 	run
-	rooms   map[string]room
-	out     io.Writer
-	publish func(gui.Layout)
+	rooms     map[string]room
+	out       io.Writer
+	publish   func(gui.Layout)
+	highlight func()
 }
 
 func (t *tracker) show(reason string) {
@@ -38,30 +40,33 @@ func (t *tracker) show(reason string) {
 		switch {
 		case k == "":
 			cards[i].Name = "No data"
-			fmt.Fprintf(t.out, "  Zone %s — no data\n", z)
+			logging.Warn.Printf(t.out, "Zone %s — no data", z)
 		case !ok:
 			cards[i].Name = "Unknown room"
-			fmt.Fprintf(t.out, "  Zone %s — unknown room (bridges=%s)\n", z, k)
+			logging.Warn.Printf(t.out, "Zone %s — unknown room (bridges=%s)", z, k)
 		default:
 			cards[i] = gui.Card{Name: r.Name, Count: r.Count}
-			fmt.Fprintf(t.out, "  Zone %s — %s · %d Exolizers (bridges=%s)\n", z, r.Name, r.Count, k)
+			logging.Info.Printf(t.out, "Zone %s — %s · %d Exolizers (bridges=%s)", z, r.Name, r.Count, k)
 			total += r.Count
 			counts = append(counts, fmt.Sprint(r.Count))
 		}
 	}
 	if len(counts) == len(zones) {
-		fmt.Fprintf(t.out, "  %s · %d Exolizers total\n", strings.Join(counts, " → "), total)
+		logging.Info.Printf(t.out, "%s · %d Exolizers total", strings.Join(counts, " → "), total)
 	}
 	if t.publish == nil || t.visible {
 		return
 	}
 	if len(t.cleansed) >= hideAfter {
-		fmt.Fprintf(t.out, "Overlay not shown — %d distinct Exolizers already cleansed.\n", len(t.cleansed))
+		logging.Info.Printf(t.out, "Overlay not shown — %d distinct Exolizers already cleansed.", len(t.cleansed))
 		return
 	}
 	t.publish(cards)
 	t.visible = true
-	fmt.Fprintf(t.out, "Overlay shown — %s.\n", reason)
+	if len(t.cleansed) == 1 && t.highlight != nil {
+		t.highlight()
+	}
+	logging.Info.Printf(t.out, "Overlay shown — %s.", reason)
 }
 
 func (t *tracker) hide(reason string) {
@@ -70,7 +75,7 @@ func (t *tracker) hide(reason string) {
 	}
 	t.publish(gui.Layout{})
 	t.visible = false
-	fmt.Fprintf(t.out, "Overlay hidden — %s.\n", reason)
+	logging.Info.Printf(t.out, "Overlay hidden — %s.", reason)
 }
 
 func (t *tracker) clear(reason string) {
@@ -110,7 +115,10 @@ func (t *tracker) recordCleanse(s string) {
 		id = len(t.cleansed) + 1
 		t.cleansed[pos] = id
 	}
-	fmt.Fprintf(t.out, "[%s] Exolizer #%d cleansed%s (%g, %g, %g).\n", strings.Fields(s)[0], id, qualifier, pos[0], pos[1], pos[2])
+	logging.Info.Printf(t.out, "[%s] Exolizer #%d cleansed%s (%g, %g, %g).", strings.Fields(s)[0], id, qualifier, pos[0], pos[1], pos[2])
+	if !seen && id == 1 && t.visible && t.highlight != nil {
+		t.highlight()
+	}
 	if !seen && id == hideAfter {
 		t.hide("two distinct Exolizers cleansed")
 	}
@@ -122,12 +130,12 @@ func (t *tracker) line(s string) {
 			return
 		}
 		if t.start != "" {
-			fmt.Fprintln(t.out, "Loading a new map. Tracking stopped for the previous run.")
+			logging.Info.Printf(t.out, "Loading a new map. Tracking stopped for the previous run.")
 		}
 		t.clear("loading a new map")
 		if strings.Contains(s, cascade) {
 			t.run = run{start: s, keys: make(map[string]string)}
-			fmt.Fprintf(t.out, "[%s] Void Cascade — run started.\n", strings.Fields(s)[0])
+			logging.Info.Printf(t.out, "[%s] Void Cascade — run started.", strings.Fields(s)[0])
 		}
 		return
 	}
@@ -135,7 +143,7 @@ func (t *tracker) line(s string) {
 		return
 	}
 	if strings.Contains(s, completed) || strings.Contains(s, ended) {
-		fmt.Fprintf(t.out, "[%s] Run ended.\n", strings.Fields(s)[0])
+		logging.Info.Printf(t.out, "[%s] Run ended.", strings.Fields(s)[0])
 		t.clear("run ended")
 		return
 	}
@@ -167,7 +175,7 @@ func watch(ctx context.Context, path string, t *tracker) {
 		n, reset, err := s.read(path, buf)
 		if err != nil {
 			if err.Error() != lastErr {
-				fmt.Fprintln(os.Stderr, "Waiting for access to the log:", err)
+				logging.Warn.Printf(os.Stderr, "Waiting for access to the log: %v", err)
 				lastErr = err.Error()
 			}
 		} else {
@@ -176,7 +184,7 @@ func watch(ctx context.Context, path string, t *tracker) {
 				t.clear("log replaced or rewritten")
 				history = 0
 				t.out, t.publish = out, publish
-				fmt.Fprintln(out, "Log replaced or rewritten. Reading from the beginning.")
+				logging.Info.Printf(out, "Log replaced or rewritten. Reading from the beginning.")
 			}
 			i := 0
 			if history > 0 {
@@ -187,7 +195,7 @@ func watch(ctx context.Context, path string, t *tracker) {
 					history = 0
 					t.out, t.publish = out, publish
 					if t.start != "" {
-						fmt.Fprintf(out, "[%s] Void Cascade — active run detected.\n", strings.Fields(t.start)[0])
+						logging.Info.Printf(out, "[%s] Void Cascade — active run detected.", strings.Fields(t.start)[0])
 						if t.ready {
 							t.show("active run detected")
 						}

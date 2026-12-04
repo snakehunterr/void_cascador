@@ -3,13 +3,14 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"void_cascador/gui"
+	"void_cascador/internal/logging"
 )
 
 func main() {
@@ -20,24 +21,33 @@ func main() {
 	preview := flag.Bool("preview", false, "Preview the overlay without reading the log")
 	display := flag.Int("display", 1, "Display number (1 is the primary display)")
 	debug := flag.Bool("overlay-debug", false, "Print window levels and positions for the overlay and the active app")
+	demo := flag.Bool("preview-animation", false, "Preview both cleanses and exit without reading the log")
 	flag.Parse()
+	if *demo {
+		*preview = true
+	}
 
 	if *display < 1 || !gui.Corner(*corner).Valid() || (*preview && *console) {
 		flag.Usage()
 		os.Exit(2)
 	}
+	if err := logging.OpenFile(*path); err != nil {
+		logging.Warn.Printf(os.Stderr, "File logging disabled: %v", err)
+	}
+	defer logging.CloseFile()
 	rooms, err := catalog()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		logging.Error.Printf(os.Stderr, "%v", err)
+		logging.CloseFile()
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	tr := &tracker{rooms: rooms, out: os.Stdout}
 	if *preview {
-		fmt.Println("Overlay preview. Press Ctrl+C to quit.")
+		logging.Info.Printf(os.Stdout, "Overlay preview. Press Ctrl+C to quit.")
 	} else {
-		fmt.Println("Watching for Void Cascade runs. Press Ctrl+C to quit.")
+		logging.Info.Printf(os.Stdout, "Watching for Void Cascade runs. Press Ctrl+C to quit.")
 	}
 	if *console {
 		watch(ctx, *path, tr)
@@ -45,10 +55,26 @@ func main() {
 	}
 	gui.Run(gui.Corner(*corner), *display, *debug, func(publish func(gui.Layout)) {
 		tr.publish = publish
+		tr.highlight = gui.Highlight
 		defer tr.hide("shutting down")
 		if *preview {
 			tr.keys = map[string]string{"2": "402", "6": "226", "8": "274"}
 			tr.show("preview mode")
+			if *demo {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(2 * time.Second):
+				}
+				tr.recordCleanse("2.000 " + cleanse + "0, 0, 0)")
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(6 * time.Second):
+				}
+				tr.recordCleanse("8.000 " + cleanse + "1, 0, 0)")
+				return
+			}
 			<-ctx.Done()
 			return
 		}

@@ -111,7 +111,8 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 	var out bytes.Buffer
 	var frames []gui.Layout
 	publish := func(f gui.Layout) { frames = append(frames, f) }
-	tr := tracker{out: &out, publish: publish}
+	highlights := 0
+	tr := tracker{out: &out, publish: publish, highlight: func() { highlights++ }}
 	first := "195.182 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-94.25, -3, -32)"
 	second := "267.702 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-147, 5.25, -26)"
 	tr.line("1 " + cascade + "map.lp")
@@ -119,7 +120,7 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 	tr.line(first)
 	tr.line(cleanse + "-94.250,-3,-32)")
 	tr.line(cleanse + "1,2)")
-	if len(frames) != 1 || frames[0] == (gui.Layout{}) {
+	if highlights != 1 || len(frames) != 1 || frames[0] == (gui.Layout{}) {
 		t.Fatal(frames)
 	}
 	tr.line(second)
