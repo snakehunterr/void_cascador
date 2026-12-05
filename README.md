@@ -1,6 +1,6 @@
 # Void Cascador
 
-[![Go 1.27.4](docs/go-version.svg)](go.mod)
+[![Версия Go](https://img.shields.io/badge/Go-1.27.4-007D9C?logo=go&logoColor=white)](go.mod)
 
 Оверлей для режима **Void Cascade** в Warframe. Когда загружается миссия, Void Cascador читает игровой журнал `EE.log`, распознаёт три комнаты и показывает их по порядку. Число на каждой карточке - количество экзолайзеров в этой комнате.
 
