@@ -25,6 +25,8 @@ var windowsIcon []byte
 
 var user32 = syscall.NewLazyDLL("user32.dll")
 var gdi32 = syscall.NewLazyDLL("gdi32.dll")
+var createDIBSection = gdi32.NewProc("CreateDIBSection")
+var updateLayeredWindow = user32.NewProc("UpdateLayeredWindow")
 var shell32 = syscall.NewLazyDLL("shell32.dll")
 var kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
@@ -58,13 +60,6 @@ type windowClass struct {
 	Instance, Icon, Cursor, Background uintptr
 	Menu, Name                         *uint16
 	SmallIcon                          uintptr
-}
-type paintStruct struct {
-	DC              uintptr
-	Erase           int32
-	Rect            rect
-	Restore, Update int32
-	Reserved        [32]byte
 }
 type monitorInfo struct {
 	Size          uint32
@@ -101,6 +96,7 @@ type bitmapHeader struct {
 
 type windowsUI struct {
 	window, control, instance, icon, fontName, fontCount uintptr
+	frame                                                overlayFrame
 	tray                                                 notifyIcon
 	corner                                               Corner
 	display                                              int
@@ -120,6 +116,7 @@ type windowsUI struct {
 
 const (
 	wmUpdate = 0x8001
+	wmLayout = 0x8004
 	wmDone   = 0x8002
 	wmTray   = 0x8003
 	timerID  = 1
@@ -215,6 +212,11 @@ func windowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		u.tick()
 		return 0
 	case 0x7e, 0x2e0:
+		if hwnd == u.window {
+			win("PostMessageW", u.control, wmLayout, 0, 0)
+		}
+		return 0
+	case wmLayout:
 		u.relayout()
 		u.tick()
 		return 0
@@ -230,14 +232,7 @@ func windowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		if hwnd == u.window {
 			return 1
 		}
-	case 0xf:
-		var p paintStruct
-		dc := win("BeginPaint", hwnd, ptr(&p))
-		if hwnd == u.window {
-			u.paint(dc)
-		}
-		win("EndPaint", hwnd, ptr(&p))
-		return 0
+
 	}
 	return win("DefWindowProcW", hwnd, uintptr(msg), w, l)
 }
@@ -251,8 +246,9 @@ func (u *windowsUI) relayout() {
 			u.scale = float64(dpi) / 96
 		}
 	}
-	u.width = int(360 * u.scale)
-	u.height = int(124 * u.scale)
+	u.frame.close()
+	u.width = int(math.Round(360 * u.scale))
+	u.height = int(math.Round(124 * u.scale))
 	for _, f := range []uintptr{u.fontName, u.fontCount} {
 		if f != 0 {
 			gdi("DeleteObject", f)
@@ -323,90 +319,112 @@ func (u *windowsUI) tick() {
 		x = int(u.monitor.Left) + (int(u.monitor.Right-u.monitor.Left)-u.width)/2
 	}
 	y := int(u.monitor.Top) + int(4*u.scale) + int(offset)
-	win("SetLayeredWindowAttributes", u.window, rgb(255, 0, 255), uintptr(alpha), 3)
-	win("SetWindowPos", u.window, ^uintptr(0), signed(x), signed(y), uintptr(u.width), uintptr(u.height), 0x10|0x40)
-	win("InvalidateRect", u.window, 0, 0)
+	if !u.present(x, y, byte(alpha), elapsed) {
+		logging.Error.Printf(os.Stderr, "Cannot render layered overlay window")
+		u.apply(View{State: Hidden})
+		u.requestQuit()
+		if u.finished {
+			win("PostQuitMessage", 0)
+		}
+		return
+	}
+	win("ShowWindow", u.window, 8)
+
 	if u.view.State == RoomsShown && time.Since(u.shownAt).Seconds() >= .42 {
 		win("KillTimer", u.control, timerID)
 	}
 }
 
-func fill(dc uintptr, r rect, color uintptr) {
-	brush := gdi("CreateSolidBrush", color)
-	win("FillRect", dc, ptr(&r), brush)
-	gdi("DeleteObject", brush)
+type overlayFrame struct {
+	dc, bitmap, previous uintptr
+	pixels               []uint32
+	rim                  []rimPixel
+	view                 View
 }
 
-func rounded(dc uintptr, r rect, radius int, color uintptr) {
-	brush := gdi("CreateSolidBrush", color)
-	oldBrush := gdi("SelectObject", dc, brush)
-	pen := gdi("GetStockObject", 8)
-	oldPen := gdi("SelectObject", dc, pen)
-	gdi("RoundRect", dc, signed(int(r.Left)), signed(int(r.Top)), signed(int(r.Right)), signed(int(r.Bottom)), uintptr(radius*2), uintptr(radius*2))
-	gdi("SelectObject", dc, oldPen)
-	gdi("SelectObject", dc, oldBrush)
-	gdi("DeleteObject", brush)
+func (f *overlayFrame) close() {
+	if f.dc != 0 {
+		gdi("SelectObject", f.dc, f.previous)
+		gdi("DeleteDC", f.dc)
+	}
+	if f.bitmap != 0 {
+		gdi("DeleteObject", f.bitmap)
+	}
+	*f = overlayFrame{}
 }
 
-func (u *windowsUI) paint(target uintptr) {
-	dc := gdi("CreateCompatibleDC", target)
-	bitmap := gdi("CreateCompatibleBitmap", target, uintptr(u.width), uintptr(u.height))
-	old := gdi("SelectObject", dc, bitmap)
-	defer func() { gdi("SelectObject", dc, old); gdi("DeleteObject", bitmap); gdi("DeleteDC", dc) }()
-	s := func(n float64) int32 { return int32(n * u.scale) }
+func (u *windowsUI) prepareFrame() bool {
+	f := &u.frame
+	if f.dc == 0 {
+		header := bitmapHeader{Size: 40, Width: int32(u.width), Height: -int32(u.height), Planes: 1, Bits: 32}
+		var bits unsafe.Pointer
+		f.bitmap, _, _ = createDIBSection.Call(0, uintptr(unsafe.Pointer(&header)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+		f.dc = gdi("CreateCompatibleDC", 0)
+		if f.bitmap == 0 || f.dc == 0 {
+			f.close()
+			return false
+		}
+		f.previous = gdi("SelectObject", f.dc, f.bitmap)
+		if f.previous == 0 {
+			f.close()
+			return false
+		}
+		f.pixels = unsafe.Slice((*uint32)(bits), u.width*u.height)
+	}
+	if f.view == u.view {
+		return true
+	}
+	f.view = u.view
+	dismissing := u.view.State == Dismissing
+	f.rim = drawPanel(f.pixels, u.width, u.height, u.scale, dismissing)
+	dc := f.dc
+	s := func(n float64) int32 { return int32(math.Round(n * u.scale)) }
 	r := func(x, y, w, h float64) rect { return rect{s(x), s(y), s(x + w), s(y + h)} }
-	fill(dc, r(0, 0, 360, 124), rgb(255, 0, 255))
-	rounded(dc, r(0, 0, 360, 124), int(s(14)), rgb(10, 10, 10))
-	yellow := rgb(255, 214, 56)
 	accent := rgb(122, 240, 227)
-	if u.view.State == Dismissing {
-		accent = yellow
+	if dismissing {
+		accent = rgb(255, 214, 56)
 	}
 	for i, c := range u.view.Cards {
 		x := float64(6 + i*118)
-		rounded(dc, r(x, 6, 112, 112), int(s(9)), accent)
-		rounded(dc, r(x+1, 7, 110, 110), int(s(8)), rgb(23, 41, 48))
 		gdi("SetBkMode", dc, 1)
 		gdi("SetTextColor", dc, rgb(255, 255, 255))
 		font := gdi("SelectObject", dc, u.fontName)
-		box := r(x+5, 10, 102, 45)
-		win("DrawTextW", dc, ptr(wide(c.Name)), ^uintptr(0), ptr(&box), 1|0x10|0x800)
+		nameBox := r(x+5, 10, 102, 45)
+		win("DrawTextW", dc, ptr(wide(c.Name)), ^uintptr(0), ptr(&nameBox), 1|0x10|0x800)
 		gdi("SelectObject", dc, u.fontCount)
 		gdi("SetTextColor", dc, accent)
 		count := "?"
 		if c.Count > 0 {
 			count = fmt.Sprint(c.Count)
 		}
-		box = r(x+3, 60, 106, 52)
-		win("DrawTextW", dc, ptr(wide(count)), ^uintptr(0), ptr(&box), 1|4|0x20)
+		countBox := r(x+3, 60, 106, 52)
+		win("DrawTextW", dc, ptr(wide(count)), ^uintptr(0), ptr(&countBox), 1|4|0x20)
 		gdi("SelectObject", dc, font)
-	}
-	if u.view.State == FirstExolizerCleansed || u.view.State == Dismissing {
-		phase := time.Since(u.since).Seconds() / 3.6 * 2 * math.Pi
-		for i := 0; i < 360; i++ {
-			a := float64(i) * math.Pi / 180
-			b := float64(i+1) * math.Pi / 180
-			pointOn := func(angle float64) (float64, float64) {
-				dx, dy := math.Cos(angle), math.Sin(angle)
-				k := math.Min(164/math.Max(math.Abs(dx), 1e-9), 46/math.Max(math.Abs(dy), 1e-9))
-				return 180 + dx*(k+12.5), 62 + dy*(k+12.5)
+		gdi("GdiFlush")
+		for _, box := range []rect{nameBox, countBox} {
+			for y := box.Top; y < box.Bottom; y++ {
+				row := f.pixels[int(y)*u.width:]
+				for x := box.Left; x < box.Right; x++ {
+					row[x] |= 0xff000000
+				}
 			}
-			x, y := pointOn(a)
-			xx, yy := pointOn(b)
-			mix := 1.0
-			if u.view.State == FirstExolizerCleansed {
-				mix = math.Max(0, math.Min(1, .5+math.Cos(a-phase)*3))
-			}
-			col := rgb(byte(10+245*mix), byte(10+204*mix), byte(10+46*mix))
-			pen := gdi("CreatePen", 0, uintptr(math.Max(1, 3*u.scale)), col)
-			previous := gdi("SelectObject", dc, pen)
-			gdi("MoveToEx", dc, signed(int(s(x))), signed(int(s(y))), 0)
-			gdi("LineTo", dc, signed(int(s(xx))), signed(int(s(yy))))
-			gdi("SelectObject", dc, previous)
-			gdi("DeleteObject", pen)
 		}
 	}
-	gdi("BitBlt", target, 0, 0, uintptr(u.width), uintptr(u.height), dc, 0, 0, 0xcc0020)
+	return true
+}
+
+func (u *windowsUI) present(x, y int, opacity byte, elapsed float64) bool {
+	if !u.prepareFrame() {
+		return false
+	}
+	if u.view.State == FirstExolizerCleansed || u.view.State == Dismissing {
+		drawRim(u.frame.pixels, u.frame.rim, elapsed, u.view.State == Dismissing)
+	}
+	dst, size, src := point{int32(x), int32(y)}, point{int32(u.width), int32(u.height)}, point{}
+	blend := [4]byte{0, 0, opacity, 1}
+	ok, _, _ := updateLayeredWindow.Call(u.window, 0, uintptr(unsafe.Pointer(&dst)), uintptr(unsafe.Pointer(&size)),
+		u.frame.dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), 2)
+	return ok != 0
 }
 
 func loadIcon() uintptr {
@@ -473,6 +491,7 @@ func Run(corner Corner, display int, debug bool, quit func(), watch func(func(Vi
 	}
 	defer win("DestroyWindow", u.control)
 	defer win("DestroyWindow", u.window)
+	defer u.frame.close()
 	u.relayout()
 	defer func() { gdi("DeleteObject", u.fontName); gdi("DeleteObject", u.fontCount) }()
 	u.icon = loadIcon()
