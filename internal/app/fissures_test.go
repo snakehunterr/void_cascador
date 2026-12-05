@@ -52,8 +52,8 @@ func TestPreviewFissure(t *testing.T) {
 			bannerTimes = append(bannerTimes, time.Since(start))
 		})
 		if !slices.Equal(bannerTimes, []time.Duration{5 * time.Second, 20 * time.Second}) ||
-			!strings.Contains(banners[0], "Открылся разлом Void Cascade") || !strings.Contains(banners[0], "Grineer") ||
-			!strings.Contains(banners[1], "Grineer → Corpus") {
+			!strings.HasPrefix(banners[0], "Открылся разлом Void Cascade ") || !strings.Contains(banners[0], "Grineer") ||
+			!strings.HasPrefix(banners[1], "Void Cascade · смена фракции ") || !strings.Contains(banners[1], "Grineer → Corpus") {
 			t.Fatalf("notifications at %v: %v", bannerTimes, banners)
 		}
 		if elapsed := time.Since(start); elapsed != 85*time.Second {

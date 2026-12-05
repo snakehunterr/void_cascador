@@ -120,7 +120,7 @@ func previewFissure(ctx context.Context, publish func(gui.Tray), notify gui.Noti
 		view, _ := trayFor([]netwatcher.Mission{mission}, true, time.Now())
 		publish(view)
 		title, body := fissureNotification(mission, from)
-		notify("Демонстрация · "+title, body)
+		notify(title, body)
 	}
 	show("")
 	select {
