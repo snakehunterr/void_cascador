@@ -9,6 +9,10 @@ package gui
 #import <QuartzCore/QuartzCore.h>
 #include <stdlib.h>
 
+extern void createStatusMenu(void);
+extern void setAppIcon(const void *bytes, unsigned long length);
+extern void removeStatusMenu(void);
+
 extern void overlayLog(int warn, char *message);
 
 static void logPanel(int warn, NSString *format, ...) {
@@ -295,7 +299,9 @@ static void launch(int corner, int display, int debug) {
         object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){ refresh(); }];
     id apps = [workspace addObserverForName:NSWorkspaceDidActivateApplicationNotification
         object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){ refresh(); }];
+    createStatusMenu();
     [NSApp run];
+    removeStatusMenu();
     shown = NO;
     [workspace removeObserver:apps];
     [workspace removeObserver:spaces];
@@ -334,15 +340,21 @@ static void finish(void) {
 import "C"
 
 import (
+	_ "embed"
 	"runtime"
 	"unsafe"
 )
+
+//go:embed assets/icon.png
+var iconPNG []byte
 
 func init() { runtime.LockOSThread() }
 
 func Highlight() { C.highlight() }
 
-func Run(position Corner, display int, debug bool, watch func(func(Layout))) {
+func Run(position Corner, display int, debug bool, quit func(), watch func(func(Layout))) {
+	quitAction = quit
+	defer func() { quitAction = nil }()
 	corner := C.int(C.TopRight)
 	switch position {
 	case TopLeft:
@@ -365,5 +377,6 @@ func Run(position Corner, display int, debug bool, watch func(func(Layout))) {
 	if debug {
 		diagnostics = 1
 	}
+	C.setAppIcon(unsafe.Pointer(&iconPNG[0]), C.ulong(len(iconPNG)))
 	C.launch(corner, C.int(display), diagnostics)
 }

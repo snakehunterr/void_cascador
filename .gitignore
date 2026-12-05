@@ -2,3 +2,4 @@ rooms.fish
 .DS_Store
 cmd/
 tmp/
+generated_images/

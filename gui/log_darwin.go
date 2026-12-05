@@ -16,3 +16,16 @@ func overlayLog(warn C.int, message *C.char) {
 	}
 	level.Printf(os.Stderr, "%s", C.GoString(message))
 }
+
+var quitAction func()
+var exitRequested bool
+
+//export menuQuit
+func menuQuit() {
+	if exitRequested || quitAction == nil {
+		return
+	}
+	exitRequested = true
+	logging.Info.Printf(os.Stdout, "Exit requested from the menu bar.")
+	quitAction()
+}

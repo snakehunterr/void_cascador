@@ -53,7 +53,7 @@ func main() {
 		watch(ctx, *path, tr)
 		return
 	}
-	gui.Run(gui.Corner(*corner), *display, *debug, func(publish func(gui.Layout)) {
+	gui.Run(gui.Corner(*corner), *display, *debug, stop, func(publish func(gui.Layout)) {
 		tr.publish = publish
 		tr.highlight = gui.Highlight
 		defer tr.hide("shutting down")
