@@ -32,3 +32,8 @@ clean:
 windows:
 	mkdir -p cmd
 	CGO_ENABLED=0 GOOS=windows GOARCH=$(WINDOWS_ARCH) $(GO) build -trimpath $(WINDOWS_LDFLAGS) -o cmd/void_cascador-windows-$(WINDOWS_ARCH).exe .
+
+.PHONY: release release-files
+export TAG
+release release-files:
+	@bash scripts/release.sh $@
