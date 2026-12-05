@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -41,11 +42,29 @@ func TestPreviewFissure(t *testing.T) {
 		start := time.Now()
 		var views []gui.Tray
 		var times []time.Duration
-		previewFissure(t.Context(), func(v gui.Tray) { views = append(views, v); times = append(times, time.Since(start)) })
-		if elapsed := time.Since(start); elapsed != 80*time.Second {
+		var banners []string
+		var bannerTimes []time.Duration
+		previewFissure(t.Context(), func(v gui.Tray) {
+			views = append(views, v)
+			times = append(times, time.Since(start))
+		}, func(title, body string) {
+			banners = append(banners, title+" "+body)
+			bannerTimes = append(bannerTimes, time.Since(start))
+		})
+		if !slices.Equal(bannerTimes, []time.Duration{5 * time.Second, 20 * time.Second}) ||
+			!strings.Contains(banners[0], "Открылся разлом Void Cascade") || !strings.Contains(banners[0], "Grineer") ||
+			!strings.Contains(banners[1], "Grineer → Corpus") {
+			t.Fatalf("notifications at %v: %v", bannerTimes, banners)
+		}
+		if elapsed := time.Since(start); elapsed != 85*time.Second {
 			t.Fatalf("preview duration: %v", elapsed)
 		}
-		if len(views) != 3 || times[1] != 15*time.Second || times[2] != 75*time.Second || !strings.Contains(views[0].Tip, "Grineer") || !strings.Contains(views[1].Tip, "Corpus") || !views[0].Active || views[0].Remaining != "Осталось 2 мин" || !views[1].Active || views[1].Remaining != "Осталось 1 мин" || views[2].Active {
+		if !slices.Equal(times, []time.Duration{0, 5 * time.Second, 20 * time.Second, 80 * time.Second}) {
+			t.Fatalf("tray updates at %v", times)
+		}
+		if views[0].Active || views[0].Tip == "" || views[3] != views[0] ||
+			!views[1].Active || views[1].Remaining != "Осталось 2 мин" || !strings.Contains(views[1].Tip, "Grineer") ||
+			!views[2].Active || views[2].Remaining != "Осталось 1 мин" || !strings.Contains(views[2].Tip, "Corpus") {
 			t.Fatalf("tray sequence: %+v", views)
 		}
 	})

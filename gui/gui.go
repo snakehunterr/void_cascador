@@ -38,3 +38,5 @@ type Tray struct {
 	Tip       string
 	Remaining string
 }
+
+type Notify func(title, body string)

@@ -41,8 +41,14 @@ func trayFor(missions []netwatcher.Mission, fresh bool, now time.Time) (gui.Tray
 	return gui.Tray{Active: true, Tip: tip, Remaining: fmt.Sprintf("Осталось %d мин", minutes)}, left - (minutes-1)*time.Minute
 }
 
-func watchFissures(ctx context.Context, publish func(gui.Tray)) {
+func watchFissures(ctx context.Context, publish func(gui.Tray), notify gui.Notify) {
 	watcher := netwatcher.New()
+	if notify != nil {
+		watcher.OnChange = func(m netwatcher.Mission, from string) {
+			title, body := fissureNotification(m, from)
+			notify(title, body)
+		}
+	}
 	polls := make(chan fissurePoll)
 	if publish != nil {
 		publish(gui.Tray{Tip: "Проверяем разломы…"})
@@ -99,33 +105,54 @@ func watchFissures(ctx context.Context, publish func(gui.Tray)) {
 	}
 }
 
-func previewFissure(ctx context.Context, publish func(gui.Tray)) {
+func previewFissure(ctx context.Context, publish func(gui.Tray), notify gui.Notify) {
+	empty, _ := trayFor(nil, true, time.Now())
+	publish(empty)
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(5 * time.Second):
+	}
+
 	start := time.Now()
-	rotation := start.Add(15 * time.Second)
-	missions := []netwatcher.Mission{{Faction: "Grineer", ExpiresAt: start.Add(75 * time.Second)}}
-	for {
-		now := time.Now()
-		if !now.Before(rotation) {
-			missions[0].Faction = "Corpus"
-		}
-		view, delay := trayFor(missions, true, now)
-		if now.Before(rotation) {
-			delay = min(delay, rotation.Sub(now))
-		}
-		if !view.Active {
-			view, _ = trayFor(nil, true, time.Now())
-			publish(view)
-			select {
-			case <-ctx.Done():
-			case <-time.After(5 * time.Second):
-			}
-			return
-		}
+	mission := netwatcher.Mission{Faction: "Grineer", ExpiresAt: start.Add(75 * time.Second)}
+	show := func(from string) {
+		view, _ := trayFor([]netwatcher.Mission{mission}, true, time.Now())
 		publish(view)
+		title, body := fissureNotification(mission, from)
+		notify("Демонстрация · "+title, body)
+	}
+	show("")
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(time.Until(start.Add(15 * time.Second))):
+	}
+	if time.Now().Before(mission.ExpiresAt) {
+		mission.Faction = "Corpus"
+		show("Grineer")
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(delay):
+		case <-time.After(time.Until(mission.ExpiresAt)):
 		}
 	}
+	publish(empty)
+	select {
+	case <-ctx.Done():
+	case <-time.After(5 * time.Second):
+	}
+}
+
+func fissureNotification(m netwatcher.Mission, from string) (string, string) {
+	title := "Открылся разлом Void Cascade"
+	faction := m.Faction
+	if faction == "" {
+		faction = "Фракция неизвестна"
+	}
+	if from != "" {
+		title = "Void Cascade · смена фракции"
+		faction = from + " → " + m.Faction
+	}
+	return title, fmt.Sprintf("Tuvul Commons · Стальной путь · %s · до %s", faction, m.ExpiresAt.Local().Format("15:04"))
 }

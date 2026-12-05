@@ -20,7 +20,7 @@ func Run() {
 	display := flag.Int("display", 1, "Display number (1 is the primary display)")
 	debug := flag.Bool("overlay-debug", false, "Print window levels and positions for the overlay and the active app")
 	demo := flag.Bool("preview-animation", false, "Preview both cleanses and exit without reading the log")
-	trayDemo := flag.Bool("preview-tray-icon", false, "Preview a Steel Path faction change in the tray only")
+	trayDemo := flag.Bool("preview-tray-icon", false, "Preview tray notifications for a new Steel Path fissure and a faction change")
 	platform.AttachParentConsole()
 	flag.Parse()
 	if *console {
@@ -54,25 +54,25 @@ func Run() {
 	defer func() { stop(); workers.Wait() }()
 	tr := &tracker{rooms: rooms, out: os.Stdout}
 	if *trayDemo {
-		logging.Info.Printf(os.Stdout, "Tray preview: Grineer → Corpus. Press Ctrl+C to quit.")
+		logging.Info.Printf(os.Stdout, "Tray preview: no fissures → Grineer → Corpus. Press Ctrl+C to quit.")
 	} else if *preview {
 		logging.Info.Printf(os.Stdout, "Overlay preview. Press Ctrl+C to quit.")
 	} else {
 		logging.Info.Printf(os.Stdout, "Watching for Void Cascade runs. Press Ctrl+C to quit.")
 	}
 	if *console {
-		workers.Go(func() { watchFissures(ctx, nil) })
+		workers.Go(func() { watchFissures(ctx, nil, nil) })
 		watch(ctx, *path, tr)
 		return
 	}
-	gui.Run(gui.Corner(*corner), *display, *debug, stop, func(publish func(gui.View), tray func(gui.Tray)) {
+	gui.Run(gui.Corner(*corner), *display, *debug, stop, func(publish func(gui.View), tray func(gui.Tray), notify gui.Notify) {
 		if *trayDemo {
-			previewFissure(ctx, tray)
+			previewFissure(ctx, tray, notify)
 			return
 		}
 		if !*preview {
 			var background sync.WaitGroup
-			background.Go(func() { watchFissures(ctx, tray) })
+			background.Go(func() { watchFissures(ctx, tray, notify) })
 			defer func() { stop(); background.Wait() }()
 		}
 		tr.publish = publish

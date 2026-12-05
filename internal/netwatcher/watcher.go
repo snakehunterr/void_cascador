@@ -23,6 +23,7 @@ type Mission struct {
 }
 
 type NetWatcher struct {
+	OnChange func(Mission, string)
 	OnPoll   func([]Mission, error)
 	client   *http.Client
 	url      string
@@ -112,6 +113,7 @@ func (w *NetWatcher) Run(ctx context.Context) <-chan Mission {
 	go func() {
 		defer close(out)
 		seen := make(map[string]Mission)
+		initialized := false
 		for ctx.Err() == nil {
 			state, err := w.fetch(ctx)
 			if ctx.Err() != nil {
@@ -132,16 +134,23 @@ func (w *NetWatcher) Run(ctx context.Context) <-chan Mission {
 				}
 				for _, m := range missions {
 					last, exists := seen[m.ID]
-					if exists && (last == m || m.Faction == "" && last.ExpiresAt.Equal(m.ExpiresAt)) {
+					if m.Faction == "" {
+						m.Faction = last.Faction
+					}
+					if exists && last == m {
 						continue
 					}
 					select {
 					case out <- m:
 						seen[m.ID] = m
+						if initialized && w.OnChange != nil && (!exists || last.Faction != "" && last.Faction != m.Faction) {
+							w.OnChange(m, last.Faction)
+						}
 					case <-ctx.Done():
 						return
 					}
 				}
+				initialized = true
 			}
 			select {
 			case <-ctx.Done():

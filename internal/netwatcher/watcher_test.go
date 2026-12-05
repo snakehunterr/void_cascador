@@ -28,26 +28,28 @@ func TestPolling(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := calls.Add(1)
-		if n == 2 {
+		if n == 1 || n == 3 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		faction := "FC_GRINEER"
-		if n >= 4 {
+		if n == 5 {
 			faction = "FC_CORPUS"
 		}
 		active := mission
-		if n >= 5 {
+		if n >= 7 {
 			active = strings.Replace(active, "first", "second", 1)
 		}
 		fmt.Fprintf(w, `{"nextRefresh":%d,"bountyCycle":{"expiry":%d,"zarimanFaction":%q},"worldState":{"ActiveMissions":[%s,%s]}}`, end.UnixMilli(), end.UnixMilli(), faction, strings.Join(rejected, ","), active)
 	}))
 	defer server.Close()
 	w := &NetWatcher{client: server.Client(), url: server.URL, interval: time.Millisecond}
+	var changes []string
+	w.OnChange = func(m Mission, from string) { changes = append(changes, m.ID+":"+from+">"+m.Faction) }
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	out := w.Run(ctx)
-	for _, want := range []struct{ id, faction string }{{"first", "Grineer"}, {"first", "Corpus"}, {"second", "Corpus"}} {
+	for _, want := range []struct{ id, faction string }{{"first", "Grineer"}, {"first", "Corpus"}, {"first", "Grineer"}, {"second", "Grineer"}} {
 		m, ok := <-out
 		if !ok || m.ID != want.id || m.Type != VoidCascade || m.Faction != want.faction || !m.ExpiresAt.Equal(end) {
 			t.Fatalf("got %+v, want %+v", m, want)
@@ -56,6 +58,9 @@ func TestPolling(t *testing.T) {
 	cancel()
 	if _, ok := <-out; ok {
 		t.Fatal("channel still delivering after cancellation")
+	}
+	if got := strings.Join(changes, ","); got != "first:Grineer>Corpus,first:Corpus>Grineer,second:>Grineer" {
+		t.Fatalf("unexpected notifications: %s", got)
 	}
 }
 

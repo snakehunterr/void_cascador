@@ -165,6 +165,15 @@ func (u *windowsUI) addTray() {
 	}
 }
 
+func (u *windowsUI) notify(title, body string) {
+	n := notifyIcon{Size: uint32(unsafe.Sizeof(notifyIcon{})), Window: u.control, ID: 1, Flags: 0x10, InfoFlags: 1}
+	copy(n.Title[:len(n.Title)-1], syscall.StringToUTF16(title))
+	copy(n.Info[:len(n.Info)-1], syscall.StringToUTF16(body))
+	if ok, _, err := shell32.NewProc("Shell_NotifyIconW").Call(1, uintptr(unsafe.Pointer(&n))); ok == 0 {
+		logging.Warn.Printf(os.Stderr, "Cannot display notification: %v", err)
+	}
+}
+
 func (u *windowsUI) updateTray(v Tray) {
 	if u.popupMenu != 0 && u.trayView.Tip != "" {
 		win("ModifyMenuW", u.popupMenu, 2, 1, 2, ptr(wide(v.Tip)))
@@ -509,7 +518,7 @@ func loadIcon(active bool) uintptr {
 	return win("CreateIconIndirect", ptr(&info))
 }
 
-func Run(corner Corner, display int, debug bool, quit func(), watch func(func(View), func(Tray))) {
+func Run(corner Corner, display int, debug bool, quit func(), watch func(func(View), func(Tray), Notify)) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if p := user32.NewProc("SetProcessDpiAwarenessContext"); p.Find() == nil {
@@ -567,7 +576,7 @@ func Run(corner Corner, display int, debug bool, quit func(), watch func(func(Vi
 			u.pendingTray = v
 			u.mu.Unlock()
 			win("PostMessageW", u.control, wmTrayUpdate, 0, 0)
-		})
+		}, u.notify)
 		win("PostMessageW", u.control, wmDone, 0, 0)
 	}()
 	defer func() { quit(); <-done }()
