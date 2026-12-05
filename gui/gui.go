@@ -18,3 +18,17 @@ const (
 func (c Corner) Valid() bool {
 	return c == TopLeft || c == TopCenter || c == TopRight
 }
+
+type State uint8
+
+const (
+	Hidden State = iota
+	RoomsShown
+	FirstExolizerCleansed
+	Dismissing
+)
+
+type View struct {
+	State State
+	Cards Layout
+}

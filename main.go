@@ -53,9 +53,8 @@ func main() {
 		watch(ctx, *path, tr)
 		return
 	}
-	gui.Run(gui.Corner(*corner), *display, *debug, stop, func(publish func(gui.Layout)) {
+	gui.Run(gui.Corner(*corner), *display, *debug, stop, func(publish func(gui.View)) {
 		tr.publish = publish
-		tr.highlight = gui.Highlight
 		defer tr.hide("shutting down")
 		if *preview {
 			tr.keys = map[string]string{"2": "402", "6": "226", "8": "274"}

@@ -24,10 +24,10 @@ type run struct {
 
 type tracker struct {
 	run
-	rooms     map[string]room
-	out       io.Writer
-	publish   func(gui.Layout)
-	highlight func()
+	rooms   map[string]room
+	out     io.Writer
+	publish func(gui.View)
+	cards   gui.Layout
 }
 
 func (t *tracker) show(reason string) {
@@ -61,11 +61,13 @@ func (t *tracker) show(reason string) {
 		logging.Info.Printf(t.out, "Overlay not shown — %d distinct Exolizers already cleansed.", len(t.cleansed))
 		return
 	}
-	t.publish(cards)
-	t.visible = true
-	if len(t.cleansed) == 1 && t.highlight != nil {
-		t.highlight()
+	state := gui.RoomsShown
+	if len(t.cleansed) == 1 {
+		state = gui.FirstExolizerCleansed
 	}
+	t.cards = cards
+	t.publish(gui.View{State: state, Cards: cards})
+	t.visible = true
 	logging.Info.Printf(t.out, "Overlay shown — %s.", reason)
 }
 
@@ -73,7 +75,7 @@ func (t *tracker) hide(reason string) {
 	if !t.visible || t.publish == nil {
 		return
 	}
-	t.publish(gui.Layout{})
+	t.publish(gui.View{State: gui.Dismissing, Cards: t.cards})
 	t.visible = false
 	logging.Info.Printf(t.out, "Overlay hidden — %s.", reason)
 }
@@ -116,8 +118,8 @@ func (t *tracker) recordCleanse(s string) {
 		t.cleansed[pos] = id
 	}
 	logging.Info.Printf(t.out, "[%s] Exolizer #%d cleansed%s (%g, %g, %g).", strings.Fields(s)[0], id, qualifier, pos[0], pos[1], pos[2])
-	if !seen && id == 1 && t.visible && t.highlight != nil {
-		t.highlight()
+	if !seen && id == 1 && t.visible && t.publish != nil {
+		t.publish(gui.View{State: gui.FirstExolizerCleansed, Cards: t.cards})
 	}
 	if !seen && id == hideAfter {
 		t.hide("two distinct Exolizers cleansed")

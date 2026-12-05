@@ -20,8 +20,8 @@ func TestRuns(t *testing.T) {
 	tr := tracker{rooms: rooms, out: &out}
 	for _, end := range []string{completed, ended} {
 		out.Reset()
-		var frames []gui.Layout
-		tr.publish = func(frame gui.Layout) { frames = append(frames, frame) }
+		var frames []gui.View
+		tr.publish = func(frame gui.View) { frames = append(frames, frame) }
 		tr.line("1 " + cascade + "map.lp")
 		for _, pair := range [][2]int{{8, 142}, {2, 402}, {6, 164}} {
 			tr.line(fmt.Sprintf("HighLevelGraph setup %d implicit bridges for zone %d in 1s", pair[1], pair[0]))
@@ -35,7 +35,7 @@ func TestRuns(t *testing.T) {
 		tr.line("2 " + end)
 		tr.line("3 " + ended)
 		want := gui.Layout{{Name: "Shuttle Bay", Count: 5}, {Name: "Amphitheatre", Count: 3}, {Name: "Habitation zone", Count: 3}}
-		if len(frames) != 2 || frames[0] != want || frames[1] != (gui.Layout{}) {
+		if len(frames) != 2 || frames[0].State != gui.RoomsShown || frames[0].Cards != want || frames[1].State != gui.Dismissing {
 			t.Fatalf("overlay: %v", frames)
 		}
 		if tr.start != "" || strings.Count(out.String(), "Run ended") != 1 {
@@ -109,10 +109,9 @@ loop:
 
 func TestHideAfterDistinctCleanses(t *testing.T) {
 	var out bytes.Buffer
-	var frames []gui.Layout
-	publish := func(f gui.Layout) { frames = append(frames, f) }
-	highlights := 0
-	tr := tracker{out: &out, publish: publish, highlight: func() { highlights++ }}
+	var frames []gui.View
+	publish := func(f gui.View) { frames = append(frames, f) }
+	tr := tracker{out: &out, publish: publish}
 	first := "195.182 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-94.25, -3, -32)"
 	second := "267.702 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-147, 5.25, -26)"
 	tr.line("1 " + cascade + "map.lp")
@@ -120,7 +119,7 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 	tr.line(first)
 	tr.line(cleanse + "-94.250,-3,-32)")
 	tr.line(cleanse + "1,2)")
-	if highlights != 1 || len(frames) != 1 || frames[0] == (gui.Layout{}) {
+	if len(frames) != 2 || frames[0].State != gui.RoomsShown || frames[1].State != gui.FirstExolizerCleansed {
 		t.Fatal(frames)
 	}
 	tr.line(second)
@@ -131,16 +130,16 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 			t.Fatal(out.String())
 		}
 	}
-	if len(frames) != 2 || frames[1] != (gui.Layout{}) || tr.start == "" {
+	if len(frames) != 3 || frames[2].State != gui.Dismissing || tr.start == "" {
 		t.Fatal(frames)
 	}
 	tr.line(ended)
-	if len(frames) != 2 || !strings.Contains(out.String(), "Run ended") {
+	if len(frames) != 3 || !strings.Contains(out.String(), "Run ended") {
 		t.Fatal(out.String())
 	}
 	tr.line("3 " + cascade + "map.lp")
 	tr.line(graphInit)
-	if len(frames) != 3 || frames[2] == (gui.Layout{}) {
+	if len(frames) != 4 || frames[3].State != gui.RoomsShown {
 		t.Fatal(frames)
 	}
 	tr = tracker{out: &out}
@@ -150,7 +149,26 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 	tr.line(second)
 	tr.publish = publish
 	tr.show("active run detected")
-	if len(frames) != 3 {
+	if len(frames) != 4 {
 		t.Fatal(frames)
+	}
+}
+
+func TestRestoreFirstCleanseView(t *testing.T) {
+	var out bytes.Buffer
+	tr := tracker{out: &out}
+	tr.line("1 " + cascade + "map.lp")
+	tr.line(graphInit)
+	tr.line("2 " + cleanse + "1,2,3)")
+	var views []gui.View
+	tr.publish = func(v gui.View) { views = append(views, v) }
+	tr.show("active run detected")
+	if len(views) != 1 || views[0].State != gui.FirstExolizerCleansed {
+		t.Fatal(views)
+	}
+	tr.line("3 " + cascade + "another.lp")
+	tr.line(graphInit)
+	if len(views) != 3 || views[1].State != gui.Dismissing || views[2].State != gui.RoomsShown {
+		t.Fatal(views)
 	}
 }

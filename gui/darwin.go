@@ -310,12 +310,20 @@ static void launch(int corner, int display, int debug) {
   }
 }
 
-static void update(const char *a,int x,const char *b,int y,const char *c,int z) {
+static void update(int state,const char *a,int x,const char *b,int y,const char *c,int z) {
   @autoreleasepool {
     NSArray *titles = @[@(a),@(b),@(c)];
     NSArray *values = @[@(x),@(y),@(z)];
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (![titles[0] length]) { depart(); return; }
+        if (state == 0) {
+            shown = departing = NO;
+            ++transitionID;
+            [body.layer removeAnimationForKey:@"slide"];
+            resetRim();
+            [panel orderOut:nil];
+            return;
+        }
+        if (state == 3) { depart(); return; }
         if (departing) {
             departing = NO;
             ++transitionID;
@@ -326,6 +334,8 @@ static void update(const char *a,int x,const char *b,int y,const char *c,int z) 
             counts[i].stringValue = [values[i] intValue] ? [values[i] stringValue] : @"?";
         }
         slide(YES);
+        if (state == 1) resetRim();
+        if (state == 2) highlight();
     });
   }
 }
@@ -350,9 +360,7 @@ var iconPNG []byte
 
 func init() { runtime.LockOSThread() }
 
-func Highlight() { C.highlight() }
-
-func Run(position Corner, display int, debug bool, quit func(), watch func(func(Layout))) {
+func Run(position Corner, display int, debug bool, quit func(), watch func(func(View))) {
 	quitAction = quit
 	defer func() { quitAction = nil }()
 	corner := C.int(C.TopRight)
@@ -363,14 +371,20 @@ func Run(position Corner, display int, debug bool, quit func(), watch func(func(
 		corner = C.TopCenter
 	}
 	go func() {
-		watch(func(cards Layout) {
+		send := func(view View) {
+			if view.State > Dismissing {
+				return
+			}
+			cards := view.Cards
 			var names [3]*C.char
 			for i, c := range cards {
 				names[i] = C.CString(c.Name)
 				defer C.free(unsafe.Pointer(names[i]))
 			}
-			C.update(names[0], C.int(cards[0].Count), names[1], C.int(cards[1].Count), names[2], C.int(cards[2].Count))
-		})
+			C.update(C.int(view.State), names[0], C.int(cards[0].Count), names[1], C.int(cards[1].Count), names[2], C.int(cards[2].Count))
+		}
+		send(View{State: Hidden})
+		watch(send)
 		C.finish()
 	}()
 	var diagnostics C.int
