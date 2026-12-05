@@ -3,10 +3,12 @@ package app
 import (
 	"flag"
 	"os"
+	"sync"
 	"time"
 
 	"void_cascador/gui"
 	"void_cascador/internal/logging"
+	"void_cascador/internal/netwatcher"
 	"void_cascador/internal/platform"
 )
 
@@ -48,7 +50,20 @@ func Run() {
 		os.Exit(1)
 	}
 	ctx, stop := platform.ShutdownContext()
-	defer stop()
+	var workers sync.WaitGroup
+	defer func() { stop(); workers.Wait() }()
+	if !*preview {
+		missions := netwatcher.New().Run(ctx)
+		workers.Go(func() {
+			for m := range missions {
+				faction := m.Faction
+				if faction == "" {
+					faction = "unknown faction"
+				}
+				logging.Info.Printf(os.Stdout, "Steel Path fissure — Tuvul Commons · %s · %s · expires %s", m.Type, faction, m.ExpiresAt.Local().Format(time.RFC3339))
+			}
+		})
+	}
 	tr := &tracker{rooms: rooms, out: os.Stdout}
 	if *preview {
 		logging.Info.Printf(os.Stdout, "Overlay preview. Press Ctrl+C to quit.")
