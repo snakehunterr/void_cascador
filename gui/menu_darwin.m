@@ -1,12 +1,17 @@
 #import <Cocoa/Cocoa.h>
 
 extern void menuQuit(void);
+extern int menuNotificationState(int toggle);
 
 @interface VCCMenuActions : NSObject
 - (void)quit:(id)sender;
+- (void)toggleNotifications:(NSMenuItem *)item;
 @end
 
 @implementation VCCMenuActions
+- (void)toggleNotifications:(NSMenuItem *)item {
+    item.state = menuNotificationState(1) ? NSControlStateValueOn : NSControlStateValueOff;
+}
 - (void)quit:(id)sender {
     menuQuit();
 }
@@ -81,6 +86,9 @@ void createStatusMenu(void) {
     separator = [NSMenuItem separatorItem];
     [menu addItem:separator];
     details.hidden = remainingTime.hidden = separator.hidden = YES;
+    NSMenuItem *notifications = [menu addItemWithTitle:@"Уведомления о разломах" action:@selector(toggleNotifications:) keyEquivalent:@""];
+    notifications.target = actions;
+    notifications.state = menuNotificationState(0) ? NSControlStateValueOn : NSControlStateValueOff;
     [menu addItem:quit];
     statusItem.menu = menu;
 }

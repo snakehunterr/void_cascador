@@ -29,3 +29,16 @@ func menuQuit() {
 	logging.Info.Printf(os.Stdout, "Exit requested from the menu bar.")
 	quitAction()
 }
+
+var menuNotifications *notificationPreference
+
+//export menuNotificationState
+func menuNotificationState(toggle C.int) C.int {
+	if toggle != 0 {
+		menuNotifications.toggle()
+	}
+	if menuNotifications.enabled.Load() {
+		return 1
+	}
+	return 0
+}

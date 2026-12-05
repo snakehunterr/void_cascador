@@ -95,6 +95,7 @@ type bitmapHeader struct {
 }
 
 type windowsUI struct {
+	notifications                                        *notificationPreference
 	popupMenu                                            uintptr
 	window, control, instance, icon, fontName, fontCount uintptr
 	activeIcon                                           uintptr
@@ -118,12 +119,13 @@ type windowsUI struct {
 }
 
 const (
-	wmUpdate     = 0x8001
-	wmTrayUpdate = 0x8005
-	wmLayout     = 0x8004
-	wmDone       = 0x8002
-	wmTray       = 0x8003
-	timerID      = 1
+	menuNotifications = 4
+	wmUpdate          = 0x8001
+	wmTrayUpdate      = 0x8005
+	wmLayout          = 0x8004
+	wmDone            = 0x8002
+	wmTray            = 0x8003
+	timerID           = 1
 )
 
 var activeUI *windowsUI
@@ -209,13 +211,21 @@ func (u *windowsUI) popup() {
 		}
 		win("AppendMenuW", menu, 0x800, 0, 0)
 	}
+	var flags uintptr
+	if u.notifications.enabled.Load() {
+		flags = 0x8
+	}
+	win("AppendMenuW", menu, flags, menuNotifications, ptr(wide("Уведомления о разломах")))
 	win("AppendMenuW", menu, 0, 1, ptr(wide("Выход")))
 	var p point
 	win("GetCursorPos", ptr(&p))
 	win("SetForegroundWindow", u.control)
 	result := win("TrackPopupMenu", menu, 0x100|2, signed(int(p.X)), signed(int(p.Y)), 0, u.control, 0)
 	win("PostMessageW", u.control, 0, 0, 0)
-	if result == 1 {
+	switch result {
+	case menuNotifications:
+		u.notifications.toggle()
+	case 1:
 		u.requestQuit()
 	}
 }
@@ -525,7 +535,7 @@ func Run(corner Corner, display int, debug bool, quit func(), watch func(func(Vi
 		p.Call(^uintptr(3))
 	}
 	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
-	u := &windowsUI{instance: instance, corner: corner, display: display, debug: debug, quit: quit}
+	u := &windowsUI{notifications: loadNotificationPreference(), instance: instance, corner: corner, display: display, debug: debug, quit: quit}
 	activeUI = u
 	defer func() { activeUI = nil }()
 	className := wide("VoidCascadorWindow")
@@ -576,7 +586,7 @@ func Run(corner Corner, display int, debug bool, quit func(), watch func(func(Vi
 			u.pendingTray = v
 			u.mu.Unlock()
 			win("PostMessageW", u.control, wmTrayUpdate, 0, 0)
-		}, u.notify)
+		}, u.notifications.filter(u.notify))
 		win("PostMessageW", u.control, wmDone, 0, 0)
 	}()
 	defer func() { quit(); <-done }()

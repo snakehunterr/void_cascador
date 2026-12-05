@@ -362,6 +362,9 @@ var iconPNG []byte
 func init() { runtime.LockOSThread() }
 
 func Run(position Corner, display int, debug bool, quit func(), watch func(func(View), func(Tray), Notify)) {
+	notifications := loadNotificationPreference()
+	menuNotifications = notifications
+	defer func() { menuNotifications = nil }()
 	quitAction = quit
 	defer func() { quitAction = nil }()
 	corner := C.int(C.TopRight)
@@ -394,7 +397,7 @@ func Run(position Corner, display int, debug bool, quit func(), watch func(func(
 				active = 1
 			}
 			C.setTrayState(active, tip, remaining)
-		}, notify)
+		}, notifications.filter(notify))
 		C.finish()
 	}()
 	var diagnostics C.int
