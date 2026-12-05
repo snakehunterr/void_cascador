@@ -1,0 +1,53 @@
+name: Test and build tagged version
+
+on:
+  push:
+    tags: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.created
+    name: Test and build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-amd64
+            runner: windows-2025
+            cgo: '0'
+            artifact: void_cascador.exe
+          - target: macos-arm64
+            runner: macos-15
+            cgo: '1'
+            artifact: void_cascador.tar.gz
+    runs-on: ${{ matrix.runner }}
+    env:
+      CGO_ENABLED: ${{ matrix.cgo }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run tests
+        run: go test ./...
+
+      - name: Build Windows executable
+        if: runner.os == 'Windows'
+        run: go build -trimpath -ldflags="-H=windowsgui" -o void_cascador.exe .
+
+      - name: Build and package macOS executable
+        if: runner.os == 'macOS'
+        run: |
+          make build
+          tar -czf void_cascador.tar.gz -C cmd void_cascador
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: void_cascador-${{ matrix.target }}
+          path: ${{ matrix.artifact }}
+          if-no-files-found: error
