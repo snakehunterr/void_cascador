@@ -1,14 +1,11 @@
-package main
+package app
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"void_cascador/data"
 )
-
-//go:embed data/rooms.json
-var roomsJSON []byte
 
 type room struct {
 	Name    string
@@ -18,7 +15,7 @@ type room struct {
 
 func catalog() (map[string]room, error) {
 	var entries []room
-	if err := json.Unmarshal(roomsJSON, &entries); err != nil {
+	if err := json.Unmarshal(data.RoomsJSON, &entries); err != nil {
 		return nil, fmt.Errorf("data/rooms.json: %w", err)
 	}
 	if len(entries) == 0 {

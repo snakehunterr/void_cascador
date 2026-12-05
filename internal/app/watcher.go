@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 
 	"void_cascador/gui"
 	"void_cascador/internal/logging"
+	"void_cascador/internal/stream"
 )
 
 type run struct {
@@ -163,10 +164,10 @@ func (t *tracker) line(s string) {
 }
 
 func watch(ctx context.Context, path string, t *tracker) {
-	var s stream
+	var s stream.Stream
 	buf := make([]byte, chunkSize)
 	out, publish := t.out, t.publish
-	history := historySize(path)
+	history := stream.HistorySize(path)
 	if history > 0 {
 		t.out, t.publish = io.Discard, nil
 	}
@@ -174,7 +175,7 @@ func watch(ctx context.Context, path string, t *tracker) {
 	tick := time.NewTicker(pollInterval)
 	defer tick.Stop()
 	for ctx.Err() == nil {
-		n, reset, err := s.read(path, buf)
+		n, reset, err := s.Read(path, buf)
 		if err != nil {
 			if err.Error() != lastErr {
 				logging.Warn.Printf(os.Stderr, "Waiting for access to the log: %v", err)
@@ -191,9 +192,9 @@ func watch(ctx context.Context, path string, t *tracker) {
 			i := 0
 			if history > 0 {
 				i = int(min(int64(n), history))
-				s.feed(buf[:i], t)
+				s.Feed(buf[:i], t.line)
 				history -= int64(i)
-				if history == 0 || s.offset == s.info.Size() {
+				if history == 0 || s.AtEnd() {
 					history = 0
 					t.out, t.publish = out, publish
 					if t.start != "" {
@@ -204,8 +205,8 @@ func watch(ctx context.Context, path string, t *tracker) {
 					}
 				}
 			}
-			s.feed(buf[i:n], t)
-			if s.offset < s.info.Size() {
+			s.Feed(buf[i:n], t.line)
+			if !s.AtEnd() {
 				continue
 			}
 		}

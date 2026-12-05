@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"regexp"
@@ -22,8 +22,6 @@ var (
 const (
 	graphInit    = "CompleteHighLevelGrapInit"
 	graphInitAlt = "CompleteHighLevelGraphInit"
-	maxLineSize  = 1 << 20
 	chunkSize    = 256 << 10
-	anchorSize   = 64
 	pollInterval = 500 * time.Millisecond
 )

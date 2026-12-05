@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"bytes"
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"void_cascador/gui"
+	"void_cascador/internal/stream"
 )
 
 func TestRuns(t *testing.T) {
@@ -51,16 +52,16 @@ func TestConcurrentAppendAndReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	var s stream
+	var s stream.Stream
 	var out bytes.Buffer
 	tr := tracker{out: &out}
 	buf := make([]byte, 128)
 	poll := func() bool {
-		n, r, e := s.read(path, buf)
+		n, r, e := s.Read(path, buf)
 		if e != nil {
 			t.Fatal(e)
 		}
-		s.feed(buf[:n], &tr)
+		s.Feed(buf[:n], tr.line)
 		return r
 	}
 	done := make(chan error, 1)
@@ -102,7 +103,7 @@ loop:
 	if e := os.WriteFile(path, nil, 0600); e != nil {
 		t.Fatal(e)
 	}
-	if !poll() || len(s.partial) != 0 {
+	if !poll() || !s.AtEnd() {
 		t.Fatal("missed replacement")
 	}
 }

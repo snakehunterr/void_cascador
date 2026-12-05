@@ -1,4 +1,4 @@
-package main
+package stream
 
 import (
 	"bytes"
@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-type stream struct {
+type Stream struct {
 	info     os.FileInfo
 	offset   int64
 	anchor   []byte
@@ -15,7 +15,7 @@ type stream struct {
 	skipping bool
 }
 
-func (s *stream) feed(b []byte, t *tracker) {
+func (s *Stream) Feed(b []byte, emit func(string)) {
 	for len(b) > 0 {
 		part, rest, complete := bytes.Cut(b, []byte{'\n'})
 		if len(s.partial)+len(part) > maxLineSize {
@@ -26,7 +26,7 @@ func (s *stream) feed(b []byte, t *tracker) {
 		}
 		if complete {
 			if !s.skipping {
-				t.line(strings.TrimSuffix(string(s.partial), "\r"))
+				emit(strings.TrimSuffix(string(s.partial), "\r"))
 			}
 			s.partial = s.partial[:0]
 			s.skipping = false
@@ -35,7 +35,7 @@ func (s *stream) feed(b []byte, t *tracker) {
 	}
 }
 
-func (s *stream) read(path string, buf []byte) (n int, reset bool, err error) {
+func (s *Stream) Read(path string, buf []byte) (n int, reset bool, err error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return 0, false, err
@@ -72,7 +72,7 @@ func (s *stream) read(path string, buf []byte) (n int, reset bool, err error) {
 		return 0, false, err
 	}
 	if reset {
-		*s = stream{}
+		*s = Stream{}
 	}
 	s.info = info
 	s.offset = off + int64(n)
@@ -82,9 +82,14 @@ func (s *stream) read(path string, buf []byte) (n int, reset bool, err error) {
 	return n, reset, nil
 }
 
-func historySize(path string) int64 {
+func HistorySize(path string) int64 {
 	if info, err := os.Stat(path); err == nil {
 		return info.Size()
 	}
 	return 0
 }
+
+func (s *Stream) AtEnd() bool { return s.info != nil && s.offset == s.info.Size() }
+
+const maxLineSize = 1 << 20
+const anchorSize = 64

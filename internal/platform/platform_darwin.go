@@ -1,6 +1,6 @@
 //go:build darwin
 
-package main
+package platform
 
 import (
 	"context"
@@ -15,7 +15,7 @@ const (
 	logSuffix   = "AppData/Local/Warframe/EE.log"
 )
 
-func defaultLogPath() (string, error) {
+func DefaultLogPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -23,6 +23,6 @@ func defaultLogPath() (string, error) {
 	return filepath.Join(home, warzagUsers, filepath.Base(home), logSuffix), nil
 }
 
-func shutdownContext() (context.Context, context.CancelFunc) {
+func ShutdownContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
