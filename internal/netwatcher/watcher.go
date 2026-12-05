@@ -68,7 +68,15 @@ func (w *NetWatcher) fetch(ctx context.Context) (snapshot, error) {
 		return state, err
 	}
 	logging.Info.Printf(os.Stdout, "[NetWatcher] %s %s", req.Method, req.URL)
+	start := time.Now()
 	resp, err := w.client.Do(req)
+	defer func() {
+		status := "no response"
+		if resp != nil {
+			status = resp.Status
+		}
+		logging.Info.Printf(os.Stdout, "[NetWatcher] %s %s — %s (%s)", req.Method, req.URL, status, time.Since(start).Round(time.Microsecond))
+	}()
 	if err != nil {
 		return state, err
 	}
