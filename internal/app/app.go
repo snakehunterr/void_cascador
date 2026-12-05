@@ -8,7 +8,6 @@ import (
 
 	"void_cascador/gui"
 	"void_cascador/internal/logging"
-	"void_cascador/internal/netwatcher"
 	"void_cascador/internal/platform"
 )
 
@@ -21,12 +20,13 @@ func Run() {
 	display := flag.Int("display", 1, "Display number (1 is the primary display)")
 	debug := flag.Bool("overlay-debug", false, "Print window levels and positions for the overlay and the active app")
 	demo := flag.Bool("preview-animation", false, "Preview both cleanses and exit without reading the log")
+	trayDemo := flag.Bool("preview-tray-icon", false, "Preview a Steel Path faction change in the tray only")
 	platform.AttachParentConsole()
 	flag.Parse()
 	if *console {
 		platform.EnsureConsoleOutput()
 	}
-	if *demo {
+	if *demo || *trayDemo {
 		*preview = true
 	}
 
@@ -52,29 +52,29 @@ func Run() {
 	ctx, stop := platform.ShutdownContext()
 	var workers sync.WaitGroup
 	defer func() { stop(); workers.Wait() }()
-	if !*preview {
-		missions := netwatcher.New().Run(ctx)
-		workers.Go(func() {
-			for m := range missions {
-				faction := m.Faction
-				if faction == "" {
-					faction = "unknown faction"
-				}
-				logging.Info.Printf(os.Stdout, "Steel Path fissure — Tuvul Commons · %s · %s · expires %s", m.Type, faction, m.ExpiresAt.Local().Format(time.RFC3339))
-			}
-		})
-	}
 	tr := &tracker{rooms: rooms, out: os.Stdout}
-	if *preview {
+	if *trayDemo {
+		logging.Info.Printf(os.Stdout, "Tray preview: Grineer → Corpus. Press Ctrl+C to quit.")
+	} else if *preview {
 		logging.Info.Printf(os.Stdout, "Overlay preview. Press Ctrl+C to quit.")
 	} else {
 		logging.Info.Printf(os.Stdout, "Watching for Void Cascade runs. Press Ctrl+C to quit.")
 	}
 	if *console {
+		workers.Go(func() { watchFissures(ctx, nil) })
 		watch(ctx, *path, tr)
 		return
 	}
-	gui.Run(gui.Corner(*corner), *display, *debug, stop, func(publish func(gui.View)) {
+	gui.Run(gui.Corner(*corner), *display, *debug, stop, func(publish func(gui.View), tray func(gui.Tray)) {
+		if *trayDemo {
+			previewFissure(ctx, tray)
+			return
+		}
+		if !*preview {
+			var background sync.WaitGroup
+			background.Go(func() { watchFissures(ctx, tray) })
+			defer func() { stop(); background.Wait() }()
+		}
 		tr.publish = publish
 		defer tr.hide("shutting down")
 		if *preview {

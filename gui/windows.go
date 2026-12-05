@@ -95,7 +95,10 @@ type bitmapHeader struct {
 }
 
 type windowsUI struct {
+	popupMenu                                            uintptr
 	window, control, instance, icon, fontName, fontCount uintptr
+	activeIcon                                           uintptr
+	trayView, pendingTray                                Tray
 	frame                                                overlayFrame
 	tray                                                 notifyIcon
 	corner                                               Corner
@@ -115,11 +118,12 @@ type windowsUI struct {
 }
 
 const (
-	wmUpdate = 0x8001
-	wmLayout = 0x8004
-	wmDone   = 0x8002
-	wmTray   = 0x8003
-	timerID  = 1
+	wmUpdate     = 0x8001
+	wmTrayUpdate = 0x8005
+	wmLayout     = 0x8004
+	wmDone       = 0x8002
+	wmTray       = 0x8003
+	timerID      = 1
 )
 
 var activeUI *windowsUI
@@ -161,9 +165,41 @@ func (u *windowsUI) addTray() {
 	}
 }
 
+func (u *windowsUI) updateTray(v Tray) {
+	if u.popupMenu != 0 && u.trayView.Tip != "" {
+		win("ModifyMenuW", u.popupMenu, 2, 1, 2, ptr(wide(v.Tip)))
+		switch {
+		case v.Active && u.trayView.Active:
+			win("ModifyMenuW", u.popupMenu, 3, 1, 3, ptr(wide(v.Remaining)))
+		case v.Active:
+			win("InsertMenuW", u.popupMenu, 1, 0x401, 3, ptr(wide(v.Remaining)))
+		case u.trayView.Active:
+			win("DeleteMenu", u.popupMenu, 3, 0)
+		}
+	}
+	u.trayView = v
+	u.tray.Icon = u.icon
+	if v.Active {
+		u.tray.Icon = u.activeIcon
+	}
+	clear(u.tray.Tip[:])
+	copy(u.tray.Tip[:], syscall.StringToUTF16(v.Tip))
+	if ok, _, err := shell32.NewProc("Shell_NotifyIconW").Call(1, ptr(&u.tray)); ok == 0 {
+		logging.Warn.Printf(os.Stderr, "Cannot update tray icon: %v", err)
+	}
+}
+
 func (u *windowsUI) popup() {
 	menu := win("CreatePopupMenu")
-	defer win("DestroyMenu", menu)
+	u.popupMenu = menu
+	defer func() { u.popupMenu = 0; win("DestroyMenu", menu) }()
+	if u.trayView.Tip != "" {
+		win("AppendMenuW", menu, 1, 2, ptr(wide(u.trayView.Tip)))
+		if u.trayView.Active {
+			win("AppendMenuW", menu, 1, 3, ptr(wide(u.trayView.Remaining)))
+		}
+		win("AppendMenuW", menu, 0x800, 0, 0)
+	}
 	win("AppendMenuW", menu, 0, 1, ptr(wide("Выход")))
 	var p point
 	win("GetCursorPos", ptr(&p))
@@ -185,6 +221,12 @@ func windowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		return 0
 	}
 	switch msg {
+	case wmTrayUpdate:
+		u.mu.Lock()
+		v := u.pendingTray
+		u.mu.Unlock()
+		u.updateTray(v)
+		return 0
 	case wmUpdate:
 		u.mu.Lock()
 		q := u.queue
@@ -427,7 +469,7 @@ func (u *windowsUI) present(x, y int, opacity byte, elapsed float64) bool {
 	return ok != 0
 }
 
-func loadIcon() uintptr {
+func loadIcon(active bool) uintptr {
 	img, _, err := image.Decode(bytes.NewReader(windowsIcon))
 	if err != nil {
 		return win("LoadIconW", 0, 32512)
@@ -444,6 +486,15 @@ func loadIcon() uintptr {
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
 			r, g, b, a := img.At(img.Bounds().Min.X+x*img.Bounds().Dx()/size, img.Bounds().Min.Y+y*img.Bounds().Dy()/size).RGBA()
+			if active {
+				d := math.Abs(float64(x)-23) + math.Abs(float64(y)-23)
+				if d <= 8 {
+					r, g, b, a = 0x2222, 0x2222, 0x2222, 0xffff
+					if d <= 6 {
+						r, g, b = 0xffff, 0xd1d1, 0x3838
+					}
+				}
+			}
 			i := (y*size + x) * 4
 			pixels[i] = byte(b >> 8)
 			pixels[i+1] = byte(g >> 8)
@@ -458,7 +509,7 @@ func loadIcon() uintptr {
 	return win("CreateIconIndirect", ptr(&info))
 }
 
-func Run(corner Corner, display int, debug bool, quit func(), watch func(func(View))) {
+func Run(corner Corner, display int, debug bool, quit func(), watch func(func(View), func(Tray))) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if p := user32.NewProc("SetProcessDpiAwarenessContext"); p.Find() == nil {
@@ -494,7 +545,9 @@ func Run(corner Corner, display int, debug bool, quit func(), watch func(func(Vi
 	defer u.frame.close()
 	u.relayout()
 	defer func() { gdi("DeleteObject", u.fontName); gdi("DeleteObject", u.fontCount) }()
-	u.icon = loadIcon()
+	u.icon = loadIcon(false)
+	u.activeIcon = loadIcon(true)
+	defer win("DestroyIcon", u.activeIcon)
 	defer win("DestroyIcon", u.icon)
 	u.tray = notifyIcon{Size: uint32(unsafe.Sizeof(notifyIcon{})), Window: u.control, ID: 1, Flags: 1 | 2 | 4, Callback: wmTray, Icon: u.icon}
 	copy(u.tray.Tip[:], syscall.StringToUTF16("Void Cascador"))
@@ -509,6 +562,11 @@ func Run(corner Corner, display int, debug bool, quit func(), watch func(func(Vi
 			u.queue = append(u.queue, v)
 			u.mu.Unlock()
 			win("PostMessageW", u.control, wmUpdate, 0, 0)
+		}, func(v Tray) {
+			u.mu.Lock()
+			u.pendingTray = v
+			u.mu.Unlock()
+			win("PostMessageW", u.control, wmTrayUpdate, 0, 0)
 		})
 		win("PostMessageW", u.control, wmDone, 0, 0)
 	}()

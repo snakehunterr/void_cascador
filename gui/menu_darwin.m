@@ -15,6 +15,25 @@ extern void menuQuit(void);
 static NSStatusItem *statusItem;
 static VCCMenuActions *actions;
 static NSImage *appIcon;
+static NSImage *normalIcon, *activeIcon;
+static NSMenuItem *details, *remainingTime, *separator;
+
+void setTrayState(int active, const char *tip, const char *remaining) {
+    @autoreleasepool {
+        NSString *text = @(tip), *countdown = @(remaining);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            statusItem.button.image = active ? activeIcon : normalIcon;
+            statusItem.button.toolTip = text;
+            statusItem.button.accessibilityLabel = text;
+            details.title = text;
+            details.hidden = NO;
+            remainingTime.title = countdown;
+            remainingTime.hidden = !active;
+            separator.hidden = NO;
+        });
+    }
+}
+
 
 void setAppIcon(const void *bytes, unsigned long length) {
     NSData *data = [NSData dataWithBytes:bytes length:length];
@@ -35,12 +54,33 @@ void createStatusMenu(void) {
         image.template = YES;
     }
     image.accessibilityDescription = @"Void Cascador";
+    normalIcon = image;
+    activeIcon = [NSImage imageWithSize:NSMakeSize(18,18) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        [image drawInRect:rect];
+        NSBezierPath *diamond = [NSBezierPath bezierPath];
+        [diamond moveToPoint:NSMakePoint(13, 0.8)];
+        [diamond lineToPoint:NSMakePoint(17.2, 5)];
+        [diamond lineToPoint:NSMakePoint(13, 9.2)];
+        [diamond lineToPoint:NSMakePoint(8.8, 5)];
+        [diamond closePath];
+        [[NSColor colorWithSRGBRed:1 green:0.82 blue:0.22 alpha:1] setFill];
+        [diamond fill];
+        [[NSColor colorWithWhite:0.12 alpha:1] setStroke];
+        diamond.lineWidth = 1;
+        [diamond stroke];
+        return YES;
+    }];
     statusItem.button.image = image;
     if (!image) statusItem.button.title = @"VC";
     statusItem.button.toolTip = @"Void Cascador";
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Void Cascador"];
     NSMenuItem *quit = [[NSMenuItem alloc] initWithTitle:@"Выход" action:@selector(quit:) keyEquivalent:@""];
     quit.target = actions;
+    details = [menu addItemWithTitle:@"" action:nil keyEquivalent:@""];
+    remainingTime = [menu addItemWithTitle:@"" action:nil keyEquivalent:@""];
+    separator = [NSMenuItem separatorItem];
+    [menu addItem:separator];
+    details.hidden = remainingTime.hidden = separator.hidden = YES;
     [menu addItem:quit];
     statusItem.menu = menu;
 }
@@ -49,4 +89,6 @@ void removeStatusMenu(void) {
     [NSStatusBar.systemStatusBar removeStatusItem:statusItem];
     statusItem = nil;
     actions = nil;
+    normalIcon = activeIcon = nil;
+    details = remainingTime = separator = nil;
 }

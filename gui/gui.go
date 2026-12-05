@@ -32,3 +32,9 @@ type View struct {
 	State State
 	Cards Layout
 }
+
+type Tray struct {
+	Active    bool
+	Tip       string
+	Remaining string
+}

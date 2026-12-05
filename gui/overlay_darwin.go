@@ -10,6 +10,7 @@ package gui
 #include <stdlib.h>
 
 extern void createStatusMenu(void);
+extern void setTrayState(int active, const char *tip, const char *remaining);
 extern void setAppIcon(const void *bytes, unsigned long length);
 extern void removeStatusMenu(void);
 
@@ -360,7 +361,7 @@ var iconPNG []byte
 
 func init() { runtime.LockOSThread() }
 
-func Run(position Corner, display int, debug bool, quit func(), watch func(func(View))) {
+func Run(position Corner, display int, debug bool, quit func(), watch func(func(View), func(Tray))) {
 	quitAction = quit
 	defer func() { quitAction = nil }()
 	corner := C.int(C.TopRight)
@@ -384,7 +385,16 @@ func Run(position Corner, display int, debug bool, quit func(), watch func(func(
 			C.update(C.int(view.State), names[0], C.int(cards[0].Count), names[1], C.int(cards[1].Count), names[2], C.int(cards[2].Count))
 		}
 		send(View{State: Hidden})
-		watch(send)
+		watch(send, func(tray Tray) {
+			tip, remaining := C.CString(tray.Tip), C.CString(tray.Remaining)
+			defer C.free(unsafe.Pointer(tip))
+			defer C.free(unsafe.Pointer(remaining))
+			var active C.int
+			if tray.Active {
+				active = 1
+			}
+			C.setTrayState(active, tip, remaining)
+		})
 		C.finish()
 	}()
 	var diagnostics C.int

@@ -29,6 +29,7 @@ This creates `cmd/void_cascador-windows-amd64.exe`. Cross-compilation does not r
 ```powershell
 .\cmd\void_cascador.exe
 .\cmd\void_cascador.exe -preview-animation
+.\cmd\void_cascador.exe -preview-tray-icon
 .\cmd\void_cascador.exe -corner top-right -display 2
 .\cmd\void_cascador.exe -console
 .\cmd\void_cascador.exe -log "D:\Logs\EE.log"

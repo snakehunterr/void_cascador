@@ -23,6 +23,7 @@ type Mission struct {
 }
 
 type NetWatcher struct {
+	OnPoll   func([]Mission, error)
 	client   *http.Client
 	url      string
 	interval time.Duration
@@ -117,6 +118,10 @@ func (w *NetWatcher) Run(ctx context.Context) <-chan Mission {
 				return
 			}
 			now := time.Now()
+			missions := state.active(now)
+			if w.OnPoll != nil {
+				w.OnPoll(missions, err)
+			}
 			if err != nil {
 				logging.Warn.Printf(os.Stderr, "World state: %v", err)
 			} else {
@@ -125,7 +130,7 @@ func (w *NetWatcher) Run(ctx context.Context) <-chan Mission {
 						delete(seen, id)
 					}
 				}
-				for _, m := range state.active(now) {
+				for _, m := range missions {
 					last, exists := seen[m.ID]
 					if exists && (last == m || m.Faction == "" && last.ExpiresAt.Equal(m.ExpiresAt)) {
 						continue
