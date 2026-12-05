@@ -1,12 +1,8 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"os"
-	"os/signal"
-	"path/filepath"
-	"syscall"
 	"time"
 
 	"void_cascador/gui"
@@ -14,8 +10,8 @@ import (
 )
 
 func main() {
-	home, _ := os.UserHomeDir()
-	path := flag.String("log", filepath.Join(home, warzagUsers, filepath.Base(home), logSuffix), "Path to EE.log")
+	defaultPath, pathErr := defaultLogPath()
+	path := flag.String("log", defaultPath, "Path to EE.log")
 	corner := flag.String("corner", string(gui.TopCenter), "Overlay position (top-left, top-center or top-right)")
 	console := flag.Bool("console", false, "Console output only, without the overlay")
 	preview := flag.Bool("preview", false, "Preview the overlay without reading the log")
@@ -35,13 +31,18 @@ func main() {
 		logging.Warn.Printf(os.Stderr, "File logging disabled: %v", err)
 	}
 	defer logging.CloseFile()
+	if !*preview && *path == "" {
+		logging.Error.Printf(os.Stderr, "Cannot determine the game log path: %v; specify -log", pathErr)
+		logging.CloseFile()
+		os.Exit(1)
+	}
 	rooms, err := catalog()
 	if err != nil {
 		logging.Error.Printf(os.Stderr, "%v", err)
 		logging.CloseFile()
 		os.Exit(1)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := shutdownContext()
 	defer stop()
 	tr := &tracker{rooms: rooms, out: os.Stdout}
 	if *preview {

@@ -46,7 +46,7 @@ func (s *stream) read(path string, buf []byte) (n int, reset bool, err error) {
 	if s.info != nil && os.SameFile(s.info, info) && info.Size() == s.offset && info.ModTime() == s.info.ModTime() {
 		return 0, false, nil
 	}
-	f, err := os.Open(path)
+	f, err := openGameLog(path)
 	if err != nil {
 		return 0, false, err
 	}

@@ -26,6 +26,4 @@ const (
 	chunkSize    = 256 << 10
 	anchorSize   = 64
 	pollInterval = 500 * time.Millisecond
-	warzagUsers  = "Library/Application Support/Warzag/Prefixes/warframe-arm64/drive_c/users"
-	logSuffix    = "AppData/Local/Warframe/EE.log"
 )
