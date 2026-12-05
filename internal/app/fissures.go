@@ -3,11 +3,9 @@ package app
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"void_cascador/gui"
-	"void_cascador/internal/logging"
 	"void_cascador/internal/netwatcher"
 )
 
@@ -72,15 +70,10 @@ func watchFissures(ctx context.Context, publish func(gui.Tray), notify gui.Notif
 	}()
 	for {
 		select {
-		case m, ok := <-events:
+		case _, ok := <-events:
 			if !ok {
 				return
 			}
-			faction := m.Faction
-			if faction == "" {
-				faction = "unknown faction"
-			}
-			logging.Info.Printf(os.Stdout, "Steel Path fissure — Tuvul Commons · %s · %s · expires %s", m.Type, faction, m.ExpiresAt.Local().Format(time.RFC3339))
 			continue
 		case poll := <-polls:
 			fresh = poll.err == nil

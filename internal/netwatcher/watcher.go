@@ -67,6 +67,7 @@ func (w *NetWatcher) fetch(ctx context.Context) (snapshot, error) {
 	if err != nil {
 		return state, err
 	}
+	logging.Info.Printf(os.Stdout, "[NetWatcher] %s %s", req.Method, req.URL)
 	resp, err := w.client.Do(req)
 	if err != nil {
 		return state, err
@@ -114,6 +115,7 @@ func (w *NetWatcher) Run(ctx context.Context) <-chan Mission {
 		defer close(out)
 		seen := make(map[string]Mission)
 		initialized := false
+		hadActive := false
 		for ctx.Err() == nil {
 			state, err := w.fetch(ctx)
 			if ctx.Err() != nil {
@@ -125,8 +127,12 @@ func (w *NetWatcher) Run(ctx context.Context) <-chan Mission {
 				w.OnPoll(missions, err)
 			}
 			if err != nil {
-				logging.Warn.Printf(os.Stderr, "World state: %v", err)
+				logging.Warn.Printf(os.Stderr, "[NetWatcher] World state: %v", err)
 			} else {
+				if len(missions) == 0 && (!initialized || hadActive) {
+					logging.Info.Printf(os.Stdout, "[NetWatcher] No active Steel Path Void Cascade fissure at Tuvul Commons.")
+				}
+				hadActive = len(missions) > 0
 				for id, m := range seen {
 					if !now.Before(m.ExpiresAt) {
 						delete(seen, id)
@@ -143,6 +149,11 @@ func (w *NetWatcher) Run(ctx context.Context) <-chan Mission {
 					select {
 					case out <- m:
 						seen[m.ID] = m
+						faction := m.Faction
+						if faction == "" {
+							faction = "unknown faction"
+						}
+						logging.Info.Printf(os.Stdout, "[NetWatcher] Steel Path fissure — Tuvul Commons · %s · %s · expires %s", m.Type, faction, m.ExpiresAt.Local().Format(time.RFC3339))
 						if initialized && w.OnChange != nil && (!exists || last.Faction != "" && last.Faction != m.Faction) {
 							w.OnChange(m, last.Faction)
 						}
