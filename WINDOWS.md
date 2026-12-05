@@ -11,7 +11,7 @@ From PowerShell in the repository directory:
 ```powershell
 $env:CGO_ENABLED = "0"
 New-Item -ItemType Directory -Force cmd | Out-Null
-go build -trimpath -o cmd/void_cascador.exe .
+go build -trimpath -ldflags="-H=windowsgui" -o cmd/void_cascador.exe .
 go test ./...
 go vet ./...
 ```
@@ -38,7 +38,7 @@ The default game log is `%LOCALAPPDATA%\Warframe\EE.log`. It is opened read-only
 
 The application log is `%LOCALAPPDATA%\void_cascador\logs\void_cascador.log`. Rotation occurs on the first write after 72 hours. Archives are retained.
 
-The tray icon opens a menu with “Выход”. Ctrl+C also stops the application. The console build keeps a terminal window open.
+Launching the executable from Explorer starts the overlay and tray icon without a console window. Select “Выход” from the tray menu to quit. With `-console`, logs go to the launching terminal or redirected output. If neither is available, the application opens a console.
 
 ## Validation on Windows
 

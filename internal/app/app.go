@@ -19,7 +19,11 @@ func Run() {
 	display := flag.Int("display", 1, "Display number (1 is the primary display)")
 	debug := flag.Bool("overlay-debug", false, "Print window levels and positions for the overlay and the active app")
 	demo := flag.Bool("preview-animation", false, "Preview both cleanses and exit without reading the log")
+	platform.AttachParentConsole()
 	flag.Parse()
+	if *console {
+		platform.EnsureConsoleOutput()
+	}
 	if *demo {
 		*preview = true
 	}
