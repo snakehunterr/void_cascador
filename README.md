@@ -1,6 +1,6 @@
 # Void Cascador
 
-[![go version](https://img.shields.io/github/go-mod/go-version/thr3adr1pp3r/void_cascador?logo=go&logoColor=white)](go.mod)
+[![Go 1.27.4](docs/go-version.svg)](go.mod)
 
 Оверлей для режима **Void Cascade** в Warframe. Когда загружается миссия, Void Cascador читает игровой журнал `EE.log`, распознаёт три комнаты и показывает их по порядку. Число на каждой карточке - количество экзолайзеров в этой комнате.
 
@@ -16,7 +16,10 @@
 
 ## Быстрый старт
 
-Скачайте файл для своей платформы из раздела **Assets** на странице [GitHub Releases](https://github.com/thr3adr1pp3r/void_cascador/releases).
+Скачайте сборку для своей платформы из [последнего релиза](https://github.com/thr3adr1pp3r/void_cascador/releases/latest):
+
+- [Windows x64 — void_cascador.exe](https://github.com/thr3adr1pp3r/void_cascador/releases/latest/download/void_cascador.exe)
+- [macOS Apple Silicon — void_cascador.tar.gz](https://github.com/thr3adr1pp3r/void_cascador/releases/latest/download/void_cascador.tar.gz)
 
 ### Windows 10 и 11 (x64)
 

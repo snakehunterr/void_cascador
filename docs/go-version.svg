@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="93" height="20" role="img" aria-labelledby="title">
+  <title id="title">Go 1.27.4</title>
+  <clipPath id="round"><rect width="93" height="20" rx="3"/></clipPath>
+  <g clip-path="url(#round)">
+    <rect width="36" height="20" fill="#444"/>
+    <rect x="36" width="57" height="20" fill="#007d9c"/>
+  </g>
+  <g fill="#fff" font-family="Verdana, sans-serif" font-size="12" text-anchor="middle">
+    <text x="18" y="14">Go</text>
+    <text x="64" y="14">1.27.4</text>
+  </g>
+</svg>
