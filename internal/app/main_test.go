@@ -51,7 +51,6 @@ func TestConcurrentAppendAndReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
 	var s stream.Stream
 	var out bytes.Buffer
 	tr := tracker{out: &out}
@@ -68,11 +67,12 @@ func TestConcurrentAppendAndReset(t *testing.T) {
 	go func() {
 		for _, b := range []byte("1 " + cascade + "map.lp\r\n2 " + completed + "\n") {
 			if _, e := f.Write([]byte{b}); e != nil {
+				f.Close()
 				done <- e
 				return
 			}
 		}
-		done <- nil
+		done <- f.Close()
 	}()
 loop:
 	for {
