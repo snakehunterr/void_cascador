@@ -16,10 +16,10 @@
 
 ## Быстрый старт
 
-Скачайте сборку для своей платформы из [последнего релиза](https://github.com/thr3adr1pp3r/void_cascador/releases/latest):
+Скачайте сборку для своей платформы из [последнего релиза](https://github.com/snakehunterr/void_cascador/releases/latest):
 
-- [Windows x64 — void_cascador.exe](https://github.com/thr3adr1pp3r/void_cascador/releases/latest/download/void_cascador.exe)
-- [macOS Apple Silicon — void_cascador.tar.gz](https://github.com/thr3adr1pp3r/void_cascador/releases/latest/download/void_cascador.tar.gz)
+- [Windows x64 — void_cascador.exe](https://github.com/snakehunterr/void_cascador/releases/latest/download/void_cascador.exe)
+- [macOS Apple Silicon — void_cascador.tar.gz](https://github.com/snakehunterr/void_cascador/releases/latest/download/void_cascador.tar.gz)
 
 ### Windows 10 и 11 (x64)
 
