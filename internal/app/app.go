@@ -78,7 +78,7 @@ func Run() {
 		tr.publish = publish
 		defer tr.hide("shutting down")
 		if *preview {
-			tr.keys = map[string]string{"2": "402", "6": "226", "8": "274"}
+			tr.bridgeKeys = map[string]string{"2": "402", "6": "226", "8": "274"}
 			tr.show("preview mode")
 			if *demo {
 				select {

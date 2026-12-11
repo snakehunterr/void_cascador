@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,19 +17,40 @@ import (
 )
 
 type run struct {
-	start    string
-	keys     map[string]string
-	ready    bool
-	cleansed map[[3]float64]int
-	visible  bool
+	start      string
+	bridgeKeys map[string]string
+	scopes     []string
+	backdrops  map[string]string
+	ready      bool
+	cleansed   map[[3]float64]int
+	visible    bool
 }
 
 type tracker struct {
 	run
-	rooms   map[string]room
+	rooms   roomCatalog
 	out     io.Writer
 	publish func(gui.View)
 	cards   gui.Layout
+}
+
+func (t *tracker) roomAt(i int, zone string) (room, string) {
+	if len(t.scopes) == len(zones) {
+		scope := t.scopes[i]
+		return t.rooms.byScope[scope], "scope=" + scope
+	}
+	key := t.bridgeKeys[zone]
+	if r, ok := t.rooms.byBridges[key]; ok {
+		return r, "bridges=" + key
+	}
+	name := t.backdrops[zone]
+	if scope := t.rooms.backdropScope[name]; scope != "" {
+		return t.rooms.byScope[scope], "backdrop=" + name
+	}
+	if key != "" {
+		return room{}, "bridges=" + key
+	}
+	return room{}, ""
 }
 
 func (t *tracker) show(reason string) {
@@ -36,18 +58,17 @@ func (t *tracker) show(reason string) {
 	var counts []string
 	var cards gui.Layout
 	for i, z := range zones {
-		k := t.keys[z]
-		r, ok := t.rooms[k]
+		r, source := t.roomAt(i, z)
 		switch {
-		case k == "":
+		case source == "":
 			cards[i].Name = "No data"
 			logging.Warn.Printf(t.out, "Zone %s — no data", z)
-		case !ok:
+		case r.Name == "":
 			cards[i].Name = "Unknown room"
-			logging.Warn.Printf(t.out, "Zone %s — unknown room (bridges=%s)", z, k)
+			logging.Warn.Printf(t.out, "Zone %s — unknown room (%s)", z, source)
 		default:
 			cards[i] = gui.Card{Name: r.Name, Count: r.Count}
-			logging.Info.Printf(t.out, "Zone %s — %s · %d Exolizers (bridges=%s)", z, r.Name, r.Count, k)
+			logging.Info.Printf(t.out, "Zone %s — %s · %d Exolizers (%s)", z, r.Name, r.Count, source)
 			total += r.Count
 			counts = append(counts, fmt.Sprint(r.Count))
 		}
@@ -127,6 +148,27 @@ func (t *tracker) recordCleanse(s string) {
 	}
 }
 
+func (t *tracker) collectRooms(s string) {
+	if m := roomScope.FindStringSubmatch(s); m != nil {
+		if _, known := t.rooms.byScope[m[1]]; known && !slices.Contains(t.scopes, m[1]) {
+			t.scopes = append(t.scopes, m[1])
+		}
+	}
+	for _, pattern := range backdropPatterns {
+		if m := pattern.FindStringSubmatch(s); m != nil && t.rooms.backdropScope[m[1]] != "" {
+			old, exists := t.backdrops[m[2]]
+			if !exists || old == m[1] {
+				t.backdrops[m[2]] = m[1]
+			} else {
+				t.backdrops[m[2]] = ""
+			}
+		}
+	}
+	if m := bridge.FindStringSubmatch(s); m != nil {
+		t.bridgeKeys[m[2]] = m[1]
+	}
+}
+
 func (t *tracker) line(s string) {
 	if strings.Contains(s, batch) {
 		if s == t.start {
@@ -137,7 +179,7 @@ func (t *tracker) line(s string) {
 		}
 		t.clear("loading a new map")
 		if strings.Contains(s, cascade) {
-			t.run = run{start: s, keys: make(map[string]string)}
+			t.run = run{start: s, bridgeKeys: make(map[string]string), backdrops: make(map[string]string)}
 			logging.Info.Printf(t.out, "[%s] Void Cascade — run started.", strings.Fields(s)[0])
 		}
 		return
@@ -154,10 +196,9 @@ func (t *tracker) line(s string) {
 	if t.ready {
 		return
 	}
-	if m := bridge.FindStringSubmatch(s); m != nil {
-		t.keys[m[2]] = m[1]
-	}
-	if len(t.keys) == len(zones) || strings.Contains(s, graphInit) || strings.Contains(s, graphInitAlt) {
+	t.collectRooms(s)
+	legacyLayoutReady := len(t.scopes) == 0 && len(t.bridgeKeys) == len(zones)
+	if legacyLayoutReady || strings.Contains(s, graphInit) || strings.Contains(s, graphInitAlt) {
 		t.ready = true
 		t.show("room layout ready")
 	}

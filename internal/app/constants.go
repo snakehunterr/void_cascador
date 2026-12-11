@@ -15,6 +15,11 @@ const (
 )
 
 var (
+	roomScope        = regexp.MustCompile(`/Lotus/Levels/Zariman/(\w+)/Scope(?:\s|$)`)
+	backdropPatterns = []*regexp.Regexp{
+		regexp.MustCompile(`\[(\w+)\] as backdrop for /Layer255/Layer([268])/CsgZone\d+\b`),
+		regexp.MustCompile(`valid backdrop ID was specified: (\w+) .*?Backdrop for zone: /Layer255/Layer([268])/CsgZone\d+\b`),
+	}
 	bridge = regexp.MustCompile(`HighLevelGraph setup ([0-9]+) implicit bridges for zone ([268])\b`)
 	zones  = [3]string{"2", "6", "8"}
 )

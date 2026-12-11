@@ -1,0 +1,13 @@
+929.624	IntIndoctrinationHall	IntSchool	IntLivingQuarters	Indoctrination Hall	School	Living Quarters	3	4	3
+1068.338	IntLunaroCourt	IntShuttleBay	IntIndoctrinationHall	Lunaro Court	Shuttle Bay	Indoctrination Hall	3	5	3
+1241.147	IntIndoctrinationHall	IntPark	IntMelicaLab	Indoctrination Hall	Park	Melica Lab	3	4	3
+1364.747	IntSchool	IntMelicaLab	IntCargoBay	School	Melica Lab	Cargo Bay	4	3	3
+1540.018	IntHydroponics	IntLivingQuarters	IntIndoctrinationHall	Hydroponics	Living Quarters	Indoctrination Hall	3	3	3
+1660.999	IntMelicaLab	IntLivingQuarters	IntCellBlockA	Melica Lab	Living Quarters	Cell Block A	3	3	3
+1823.642	IntParkC	IntHydroponics	IntLivingQuarters	Park C	Hydroponics	Living Quarters	4	3	3
+1945.801	IntParkC	IntLivingQuarters	IntCargoBay	Park C	Living Quarters	Cargo Bay	4	3	3
+2033.246	IntParkC	IntIndoctrinationHall	IntCargoBay	Park C	Indoctrination Hall	Cargo Bay	4	3	3
+2143.373	IntShuttleBay	IntAmphitheatre	IntHydroponics	Shuttle Bay	Amphitheatre	Hydroponics	5	3	3
+2276.999	IntPark	IntMelicaLab	IntHydroponics	Park	Melica Lab	Hydroponics	4	3	3
+2441.204	IntLunaroCourt	IntAmphitheatre	IntParkC	Lunaro Court	Amphitheatre	Park C	3	3	4
+2564.886	IntAmphitheatre	IntParkB	IntMelicaLab	Amphitheatre	Park B	Melica Lab	3	4	3

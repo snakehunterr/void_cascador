@@ -1,78 +1,91 @@
 [
   {
-    "name": "Space View Room",
+    "name": "Melica Lab",
+    "scope": "IntMelicaLab",
     "exolizer_count": 3,
     "backdrop": ["BackDropSpace"],
     "bridges": 78
   },
   {
-    "name": "Hall Of Legems",
+    "name": "Indoctrination Hall",
+    "scope": "IntIndoctrinationHall",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 87
   },
   {
-    "name": "Brig",
+    "name": "Cell Block A",
+    "scope": "IntCellBlockA",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 105
   },
   {
-    "name": "Agri-Zone",
+    "name": "Hydroponics",
+    "scope": "IntHydroponics",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 119
   },
   {
-    "name": "Albrecht Park 2",
+    "name": "Park B",
+    "scope": "IntParkB",
     "exolizer_count": 4,
     "backdrop": ["DuviriBackdrop", "IntParkBBackdrop", "IntParkBackdrop"],
     "bridges": 120
   },
   {
-    "name": "Habitation zone",
+    "name": "Living Quarters",
+    "scope": "IntLivingQuarters",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop", "IntLivingQuartersBackdrop"],
     "bridges": 142
   },
   {
     "name": "Lunaro Court",
+    "scope": "IntLunaroCourt",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop", "IntLunaroCourtBackdrop"],
     "bridges": 144
   },
   {
-    "name": "Angel Roost",
+    "name": "Park C",
+    "scope": "IntParkC",
     "exolizer_count": 4,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 162
   },
   {
     "name": "Amphitheatre",
+    "scope": "IntAmphitheatre",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 164
   },
   {
-    "name": "Albrecht Park",
+    "name": "Park",
+    "scope": "IntPark",
     "exolizer_count": 4,
     "backdrop": ["DuviriBackdrop", "IntParkBackdrop"],
     "bridges": 226
   },
   {
-    "name": "Cargo bay (cargo)",
+    "name": "Cargo Bay",
+    "scope": "IntCargoBay",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 274
   },
   {
     "name": "Shuttle Bay",
+    "scope": "IntShuttleBay",
     "exolizer_count": 5,
     "backdrop": ["DuviriBackdrop", "IntShuttleBayBackdrop"],
     "bridges": 402
   },
   {
-    "name": "Schoolyard",
+    "name": "School",
+    "scope": "IntSchool",
     "exolizer_count": 4,
     "backdrop": ["DuviriBackdrop", "VoidPortalBackdrop"],
     "bridges": 493

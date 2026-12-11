@@ -14,8 +14,8 @@ import (
 
 func TestRuns(t *testing.T) {
 	rooms, err := catalog()
-	if err != nil || len(rooms) != 13 {
-		t.Fatalf("catalog: %v (%d)", err, len(rooms))
+	if err != nil || len(rooms.byScope) != 13 {
+		t.Fatalf("catalog: %v (%d)", err, len(rooms.byScope))
 	}
 	var out bytes.Buffer
 	tr := tracker{rooms: rooms, out: &out}
@@ -35,7 +35,7 @@ func TestRuns(t *testing.T) {
 		}
 		tr.line("2 " + end)
 		tr.line("3 " + ended)
-		want := gui.Layout{{Name: "Shuttle Bay", Count: 5}, {Name: "Amphitheatre", Count: 3}, {Name: "Habitation zone", Count: 3}}
+		want := gui.Layout{{Name: "Shuttle Bay", Count: 5}, {Name: "Amphitheatre", Count: 3}, {Name: "Living Quarters", Count: 3}}
 		if len(frames) != 2 || frames[0].State != gui.RoomsShown || frames[0].Cards != want || frames[1].State != gui.Dismissing {
 			t.Fatalf("overlay: %v", frames)
 		}
