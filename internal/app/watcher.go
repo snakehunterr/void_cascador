@@ -18,11 +18,12 @@ import (
 )
 
 type run struct {
-	start    string
-	layout   base64.Layout
-	cards    gui.Layout
-	cleansed map[[3]float64]int
-	visible  bool
+	start        string
+	layout       base64.Layout
+	cards        gui.Layout
+	cleansed     map[[3]float64]int
+	visible      bool
+	mapDismissed bool
 }
 
 type tracker struct {
@@ -56,7 +57,7 @@ func (t *tracker) show(reason string) {
 	if t.publish == nil || t.visible {
 		return
 	}
-	if t.showMap != nil && t.start != "" {
+	if t.showMap != nil && t.start != "" && !t.mapDismissed {
 		t.showMap(geometry.Route(t.layout))
 	}
 	if len(t.cleansed) >= hideAfter {
@@ -81,11 +82,19 @@ func (t *tracker) hide(reason string) {
 	logging.Info.Printf(t.out, "Overlay hidden — %s.", reason)
 }
 
-func (t *tracker) clear(reason string) {
-	t.hide(reason)
-	if t.start != "" && t.publish != nil && t.showMap != nil {
+func (t *tracker) dismissMap() {
+	if t.start == "" || t.mapDismissed {
+		return
+	}
+	t.mapDismissed = true
+	if t.publish != nil && t.showMap != nil {
 		t.showMap(nil)
 	}
+}
+
+func (t *tracker) clear(reason string) {
+	t.hide(reason)
+	t.dismissMap()
 	t.run = run{}
 }
 
@@ -161,6 +170,11 @@ func (t *tracker) line(s string) {
 	if strings.Contains(s, completed) || strings.Contains(s, ended) {
 		logging.Info.Printf(t.out, "[%s] Run ended.", strings.Fields(s)[0])
 		t.clear("run ended")
+		return
+	}
+	if !t.mapDismissed && (strings.Contains(s, firstReward) || strings.Contains(s, portalTrigger)) {
+		t.dismissMap()
+		logging.Info.Printf(t.out, "[%s] First round complete — route map dismissed.", strings.Fields(s)[0])
 		return
 	}
 	t.recordCleanse(s)

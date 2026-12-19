@@ -100,3 +100,66 @@ func TestRestoreMapAfterCleanses(t *testing.T) {
 		t.Fatal(maps)
 	}
 }
+
+func TestFirstRoundDismissesMapOnce(t *testing.T) {
+	const trigger = "8241.206 Phys [Warning]:     TeleportToElevatorScriptTrigger"
+	for _, tt := range []struct{ name, marker string }{
+		{"host", "7763.776 Script [Info]: ZarimanSurvivalMission.lua: Gave reward tier 1 at 273.43133544921875"},
+		{"client", "8241.202 Script [Info]: ZarimanSurvivalMission.lua: Gave reward tier 1 at 0"},
+		{"portal only", trigger},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tr := testTracker(t)
+			tr.out = io.Discard
+			var views []gui.View
+			tr.publish = func(v gui.View) { views = append(views, v) }
+			var maps [][]geometry.Room
+			tr.showMap = func(m []geometry.Room) { maps = append(maps, m) }
+
+			tr.line(tt.marker)
+			tr.line("1 " + cascade + testMap)
+			tr.line("2 " + cleanse + "1,2,3)")
+			tr.line("3 " + cleanse + "2,3,4)")
+			tr.line("4 Script [Info]: ZarimanSurvivalMission.lua: Session locked")
+			tr.line("5 Script [Info]: SurvivalReward.lua: RewardUtilities: Gave reward tier 1 at 0")
+			tr.line("6 Script [Info]: ZarimanSurvivalMission.lua: Gave reward tier 10 at 0")
+			if len(maps) != 1 || len(maps[0]) != 3 {
+				t.Fatalf("map before first round: %v", maps)
+			}
+			tr.line(tt.marker)
+			if len(maps) != 2 || maps[1] != nil || tr.start == "" || len(views) != 3 {
+				t.Fatalf("after first round: maps=%v views=%v start=%q", maps, views, tr.start)
+			}
+			tr.line(trigger)
+			tr.line(tt.marker)
+			tr.line("7 " + ended)
+			tr.line("8 " + cascade + hydroMap)
+			if len(maps) != 3 || len(maps[2]) != 3 || maps[2][0].Name != "Park B" {
+				t.Fatalf("next mission: %v", maps)
+			}
+		})
+	}
+}
+
+func TestWatchDoesNotRestoreMapAfterPortal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "EE.log")
+	lines := []string{
+		"1 " + cascade + testMap,
+		"2 " + cleanse + "1,2,3)",
+		"3 Phys [Warning]:     TeleportToElevatorScriptTrigger",
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\r\n")+"\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	tr := testTracker(t)
+	tr.out = io.Discard
+	tr.showMap = func([]geometry.Room) { t.Fatal("unexpected map update during restoration") }
+	var views []gui.View
+	tr.publish = func(v gui.View) { views = append(views, v); cancel() }
+	watch(ctx, path, &tr)
+	if len(views) != 1 || views[0].State != gui.FirstExolizerCleansed {
+		t.Fatalf("restored cards: %v", views)
+	}
+}
