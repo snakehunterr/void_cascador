@@ -67,10 +67,11 @@ func (c canvas) connect(cy float64, r, next geometry.Room) {
 	d := r.Find(geometry.Through)
 	x, y := cx+d.X, cy+d.Y
 	nx, ny := d.Normal.X, d.Normal.Y
-	tx := cx + next.Find(geometry.In).X
+	entry := next.Find(geometry.In)
+	tx := cx + entry.X
 	top := cy - r.Height/2
 	lane := top - gap/2
-	end := top - gap + 3
+	end := top - gap - next.Height/2 + entry.Y + 3
 	c.chevron(x+nx*15, y+ny*15, nx, ny, green)
 	segment := func(a, b float64) {
 		c.line(x, y, a, b, 3.5, green)
@@ -123,6 +124,7 @@ func (c canvas) room(cx, cy float64, r geometry.Room, first bool) {
 			}
 			c.label(x-13*nx, y-13*ny, d.Floor, c.small, labelInk)
 		}
+		cornerX, cornerY := r.Width/2-r.Radius, r.Height/2-r.Radius
 		if r.Radius == r.Width/2 {
 			angle := math.Atan2(d.Y, d.X)
 			c.paint(x, y, 24, 24, ink, func(a, b float64) float64 {
@@ -130,6 +132,19 @@ func (c canvas) room(cx, cy float64, r geometry.Room, first bool) {
 				b += d.Y
 				arc := math.Remainder(math.Atan2(b, a)-angle, 2*math.Pi) * r.Radius
 				return math.Hypot(max(math.Abs(arc)-6, 0), math.Hypot(a, b)-r.Radius) - 2.7
+			})
+		} else if math.Abs(d.X) >= cornerX && math.Abs(d.Y) >= cornerY {
+			offset := math.Atan2(math.Abs(d.Y)-cornerY, math.Abs(d.X)-cornerX) * r.Radius
+			c.paint(x, y, 24, 24, ink, func(a, b float64) float64 {
+				u, v := math.Abs(d.X+a)-cornerX, math.Abs(d.Y+b)-cornerY
+				along := math.Atan2(v, u) * r.Radius
+				if u < 0 {
+					along = math.Pi/2*r.Radius - u
+				} else if v < 0 {
+					along = v
+				}
+				depth := math.Hypot(max(0, u), max(0, v)) - r.Radius
+				return math.Hypot(max(math.Abs(along-offset)-6, 0), depth) - 2.7
 			})
 		} else {
 			c.line(x-ny*6, y+nx*6, x+ny*6, y-nx*6, 5.4, ink)

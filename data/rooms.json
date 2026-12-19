@@ -74,7 +74,7 @@
   {
     "id": 10,
     "name": "Amphitheatre",
-    "doors": ["S", "N", "W", "E"],
+    "doors": ["W", "E", "N", "S"],
     "scope": "IntAmphitheatre",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],

@@ -34,6 +34,50 @@ func TestEveryEntrance(t *testing.T) {
 					t.Errorf("%s %s: off boundary %v", r.Name, key, d)
 				}
 			}
+			if info.Name == "Amphitheatre" {
+				if r.Width != 2*r.Radius || r.Height != r.Width {
+					t.Fatalf("Amphitheatre must be round: %v", r)
+				}
+				undo := map[string]int{"S": 0, "N": 2, "W": 1, "E": 3}[key]
+				x := math.Sqrt(3) * r.Radius / 2
+				positions := map[string]Point{
+					"S": {0, r.Radius}, "N": {0, -r.Radius},
+					"W": {-x, -r.Radius / 2}, "E": {x, -r.Radius / 2},
+				}
+				for j, label := range info.Doors {
+					got, want := r.Doors[j].Point.rotate(undo), positions[label]
+					if math.Hypot(got.X-want.X, got.Y-want.Y) > 1e-6 {
+						t.Errorf("entry %s, door %s: got %v, want %v", key, label, got, want)
+					}
+				}
+			}
+			if info.Name == "Lunaro Court" || info.Name == "Cargo Bay" {
+				turns := map[string]int{"D": 0, "D1": 0, "D2": 0, "A": 2, "C": 1}[key]
+				positions := map[string]Point{
+					"D": {-47.6, 45}, "D1": {-50, 45}, "D2": {32, 45},
+					"A": {0, -45}, "C": {68, 0},
+				}
+				for j, label := range info.Doors {
+					want := positions[label].rotate(turns)
+					if got := r.Doors[j].Point; math.Hypot(got.X-want.X, got.Y-want.Y) > 1e-6 {
+						t.Errorf("entry %s, door %s: got %v, want %v", key, label, got, want)
+					}
+				}
+			}
+			if info.Name == "School" {
+				undo := map[string]int{"D": 0, "A": 2, "B": 1}[key]
+				width := r.Width
+				if key == "B" {
+					width = r.Height
+				}
+				for j, label := range info.Doors {
+					p := r.Doors[j].Point.rotate(undo)
+					want := map[string]float64{"B": 0, "D": .90, "A": .575}[label]
+					if math.Abs(p.X/width+.5-want) > 1e-6 {
+						t.Errorf("entry %s, door %s: unexpected position %v", key, label, p)
+					}
+				}
+			}
 			if info.Name == "Living Quarters" {
 				if (r.Height > r.Width) != (key == "D2") {
 					t.Errorf("unexpected orientation at %s", key)
@@ -43,14 +87,57 @@ func TestEveryEntrance(t *testing.T) {
 						t.Errorf("door %d: expected %s", j, f)
 					}
 				}
-				if key == "D2" && (r.Doors[0].X <= 0 || r.Doors[1].X >= 0 || r.Doors[3].X >= 0 || r.Doors[1].Y != 19 || r.Doors[3].Y != -19) {
-					t.Errorf("moved doors: %v", r.Doors)
+				turns := map[string]int{"D2": 0, "C1": 1, "B1": 3, "B2": 3}[key]
+				positions := map[string]Point{
+					"B1": {-51, -43.2}, "C1": {51, -43.2},
+					"B2": {-51, 19}, "D2": {35.7, 72},
+				}
+				for j, label := range info.Doors {
+					want := positions[label].rotate(turns)
+					got := r.Doors[j].Point
+					if math.Hypot(got.X-want.X, got.Y-want.Y) > 1e-6 {
+						t.Errorf("entry %s, door %s: got %v, want %v", key, label, got, want)
+					}
 				}
 			}
 		}
 	}
 	if count != 51 {
 		t.Errorf("got %d entrances", count)
+	}
+}
+
+func TestAmphitheatreNorthSpawn(t *testing.T) {
+	p, err := base64.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout, err := p.Parse("LHBU0oBU6BEpokQiMGjowMxgAkIgBAAAAhAA.lp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := layout[0]
+	if first.Name != "Amphitheatre" || layout[1].Name != "Hydroponics" ||
+		first.Entry != 2 || first.Next == nil || first.Next.Door != 1 ||
+		first.DeadEnd == nil || first.DeadEnd.Door != 3 {
+		t.Fatalf("unexpected route: %+v", first)
+	}
+	for i, want := range []string{"W", "E", "N", "S"} {
+		if got := first.Doors[i]; got != want {
+			t.Errorf("door %d: got %s, want %s", i, got, want)
+		}
+	}
+	r := Orient(first)
+	for role, want := range map[Role]Point{
+		In:      {0, r.Radius},
+		DeadEnd: {0, -r.Radius},
+		Through: {-math.Sqrt(3) * r.Radius / 2, r.Radius / 2},
+		Closed:  {math.Sqrt(3) * r.Radius / 2, r.Radius / 2},
+	} {
+		got := r.Find(role).Point
+		if math.Hypot(got.X-want.X, got.Y-want.Y) > 1e-6 {
+			t.Errorf("role %d: got %v, want %v", role, got, want)
+		}
 	}
 }
 

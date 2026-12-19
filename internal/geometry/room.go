@@ -77,7 +77,7 @@ func Orient(loc base64.Location) Room {
 		r.Width, r.Height, r.Radius = 102, 144, 10
 	case 6, 9, 11:
 		r.Width, r.Height, r.Radius = 136, 90, 10
-	case 8, 10, 12:
+	case 8, 12:
 		r.Width, r.Height, r.Radius = 106, 98, 11
 	}
 	turns := (6 - side(loc.ID, loc.Doors[loc.Entry])) % 4
@@ -92,14 +92,42 @@ func Orient(loc base64.Location) Room {
 			d.Role = DeadEnd
 		}
 		var shift float64
-		if len(label) > 1 {
+		if loc.ID == 11 && label == "D" {
+			shift = r.Width * (0.15 - 0.5)
+		} else if loc.ID == 10 && (label == "W" || label == "E") {
+			shift = -r.Radius / 2
+		} else if loc.ID == 8 {
+			switch label {
+			case "D":
+				shift = r.Width * (0.5 - 0.10)
+			case "A":
+				shift = r.Width * 0.075
+			}
+		} else if len(label) > 1 {
 			if loc.ID == 2 || loc.ID == 7 {
 				d.Floor = label[1:] + "F"
 			}
-			if (loc.ID == 2 && label[0] == 'N') || (loc.ID == 7 && label[0] == 'B') || loc.ID == 6 || loc.ID == 9 {
-				shift = 19
-				if loc.ID == 6 || loc.ID == 9 {
+			switch loc.ID {
+			case 7:
+				switch label {
+				case "B1", "C1":
+					shift = r.Height * (0.20 - 0.5)
+				case "B2":
+					shift = 19
+				case "D2":
+					shift = r.Width * (0.5 - 0.15)
+				}
+			case 9:
+				switch label {
+				case "D1":
+					shift = -50
+				case "D2":
 					shift = 32
+				}
+			case 2, 6:
+				shift = 32
+				if loc.ID == 2 {
+					shift = 19
 				}
 				if label[1] == '1' {
 					shift = -shift
@@ -107,12 +135,12 @@ func Orient(loc base64.Location) Room {
 			}
 		}
 		dir := side(loc.ID, label)
-		depth := r.Height / 2
+		depth, span := r.Height/2, r.Width/2
 		if dir%2 != 0 {
-			depth = r.Width / 2
+			depth, span = span, depth
 		}
-		if r.Radius == r.Width/2 {
-			depth = math.Sqrt(depth*depth - shift*shift)
+		if offset := math.Abs(shift) - (span - r.Radius); offset > 0 {
+			depth += math.Sqrt(r.Radius*r.Radius-offset*offset) - r.Radius
 		}
 		if dir >= 2 {
 			shift = -shift
