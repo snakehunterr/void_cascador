@@ -2,6 +2,13 @@
 
 [![Версия Go](https://img.shields.io/badge/Go-1.27.4-007D9C?logo=go&logoColor=white)](go.mod)
 
+## Быстрый старт
+
+Скачайте сборку для своей платформы из [последнего релиза](https://github.com/snakehunterr/void_cascador/releases/latest):
+
+- [Windows x64 — void_cascador.exe](https://github.com/snakehunterr/void_cascador/releases/latest/download/void_cascador.exe)
+- [macOS Apple Silicon — void_cascador.tar.gz](https://github.com/snakehunterr/void_cascador/releases/latest/download/void_cascador.tar.gz)
+
 Оверлей для режима **Void Cascade** в Warframe. Когда загружается миссия, Void Cascador читает игровой журнал `EE.log`, распознаёт три комнаты и показывает их по порядку. Число на каждой карточке - количество экзолайзеров в этой комнате.
 
 После очистки первого экзолайзера по краю оверлея начинает двигаться жёлтая подсветка. После очистки второго оверлей скрывается до следующей миссии. Повторная очистка на тех же координатах считается одним экзолайзером.
@@ -26,13 +33,6 @@
 Программа проверяет разлом при запуске и затем раз в минуту. Если Grineer сменяется на Corpus или наоборот, подсказка и меню обновляются. Когда истекает известный срок разлома, ромб исчезает по локальному таймеру, даже если соединение прервалось. Источник данных — [Tenno Tracker](https://www.tennotracker.com/worldstate).
 
 Первый успешный опрос показывает уже активный разлом только в трее. Чтобы получать баннеры и звук при открытии разлома и смене фракции, включите **«Уведомления о разломах»** в меню значка. По умолчанию галочка снята. Выбор действует сразу и сохраняется между запусками, включая предпросмотр. Если в системе включены звуки уведомлений, на macOS прозвучит Glass, на Windows — стандартный звук уведомления. По окончании разлома ромб исчезает без уведомления. Проверить оба уведомления и звук можно через `-preview-tray-icon`.
-
-## Быстрый старт
-
-Скачайте сборку для своей платформы из [последнего релиза](https://github.com/snakehunterr/void_cascador/releases/latest):
-
-- [Windows x64 — void_cascador.exe](https://github.com/snakehunterr/void_cascador/releases/latest/download/void_cascador.exe)
-- [macOS Apple Silicon — void_cascador.tar.gz](https://github.com/snakehunterr/void_cascador/releases/latest/download/void_cascador.tar.gz)
 
 ### Windows 10 и 11 (x64)
 
