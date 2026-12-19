@@ -8,7 +8,7 @@ import (
 
 	"void_cascador/gui"
 	"void_cascador/internal/logging"
-	"void_cascador/internal/parsers/scope"
+	"void_cascador/internal/parsers/base64"
 	"void_cascador/internal/platform"
 )
 
@@ -44,7 +44,7 @@ func Run() {
 		logging.CloseFile()
 		os.Exit(1)
 	}
-	parser, err := scope.New()
+	parser, err := base64.New()
 	if err != nil {
 		logging.Error.Printf(os.Stderr, "%v", err)
 		logging.CloseFile()
@@ -53,7 +53,7 @@ func Run() {
 	ctx, stop := platform.ShutdownContext()
 	var workers sync.WaitGroup
 	defer func() { stop(); workers.Wait() }()
-	tr := &tracker{parser: parser, out: os.Stdout}
+	tr := &tracker{parse: parser.Parse, out: os.Stdout}
 	if *trayDemo {
 		logging.Info.Printf(os.Stdout, "Tray preview: no fissures → Grineer → Corpus. Press Ctrl+C to quit.")
 	} else if *preview {
@@ -79,8 +79,10 @@ func Run() {
 		tr.publish = publish
 		defer tr.hide("shutting down")
 		if *preview {
-			for _, name := range []string{"IntShuttleBay", "IntPark", "IntCargoBay"} {
-				parser.Feed("/Lotus/Levels/Zariman/" + name + "/Scope")
+			tr.cards = gui.Layout{
+				{Name: "Shuttle Bay", Count: 5},
+				{Name: "Park", Count: 4},
+				{Name: "Cargo Bay", Count: 3},
 			}
 			tr.show("preview mode")
 			if *demo {

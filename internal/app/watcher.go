@@ -12,55 +12,45 @@ import (
 
 	"void_cascador/gui"
 	"void_cascador/internal/logging"
-	"void_cascador/internal/parsers/scope"
+	"void_cascador/internal/parsers/base64"
 	"void_cascador/internal/stream"
 )
 
-type roomParser interface {
-	Reset()
-	Feed(string) bool
-	RoomAt(int) (scope.Room, string)
-}
-
 type run struct {
 	start    string
-	ready    bool
+	layout   base64.Layout
+	cards    gui.Layout
 	cleansed map[[3]float64]int
 	visible  bool
 }
 
 type tracker struct {
 	run
-	parser  roomParser
+	parse   func(string) (base64.Layout, error)
 	out     io.Writer
 	publish func(gui.View)
-	cards   gui.Layout
 }
 
 func (t *tracker) show(reason string) {
 	total := 0
 	var counts []string
-	var cards gui.Layout
-	for i := range cards {
-		z := [...]string{"2", "6", "8"}[i]
-		r, source := t.parser.RoomAt(i)
-		switch {
-		case source == "":
-			cards[i].Name = "No data"
-			logging.Warn.Printf(t.out, "Zone %s — no data", z)
-		case r.Name == "":
-			cards[i].Name = "Unknown room"
-			logging.Warn.Printf(t.out, "Zone %s — unknown room (%s)", z, source)
-		default:
-			cards[i] = gui.Card{Name: r.Name, Count: r.Count}
-			logging.Info.Printf(t.out, "Zone %s — %s · %d Exolizers (%s)", z, r.Name, r.Count, source)
-			total += r.Count
-			counts = append(counts, fmt.Sprint(r.Count))
+	for i, card := range t.cards {
+		route := ""
+		if t.start != "" {
+			r := t.layout[i]
+			route = fmt.Sprintf(" · entry=%s", r.Doors[r.Entry])
+			if p := r.Next; p != nil {
+				route += fmt.Sprintf(" · next=%s (%s)", r.Doors[p.Door], p.Model)
+			}
+			if p := r.DeadEnd; p != nil {
+				route += fmt.Sprintf(" · dead-end=%s (%s)", r.Doors[p.Door], p.Model)
+			}
 		}
+		logging.Info.Printf(t.out, "Room %d — %s · %d Exolizers%s", i+1, card.Name, card.Count, route)
+		total += card.Count
+		counts = append(counts, strconv.Itoa(card.Count))
 	}
-	if len(counts) == len(cards) {
-		logging.Info.Printf(t.out, "%s · %d Exolizers total", strings.Join(counts, " → "), total)
-	}
+	logging.Info.Printf(t.out, "%s · %d Exolizers total", strings.Join(counts, " → "), total)
 	if t.publish == nil || t.visible {
 		return
 	}
@@ -72,8 +62,7 @@ func (t *tracker) show(reason string) {
 	if len(t.cleansed) == 1 {
 		state = gui.FirstExolizerCleansed
 	}
-	t.cards = cards
-	t.publish(gui.View{State: state, Cards: cards})
+	t.publish(gui.View{State: state, Cards: t.cards})
 	t.visible = true
 	logging.Info.Printf(t.out, "Overlay shown — %s.", reason)
 }
@@ -142,10 +131,19 @@ func (t *tracker) line(s string) {
 			logging.Info.Printf(t.out, "Loading a new map. Tracking stopped for the previous run.")
 		}
 		t.clear("loading a new map")
-		if strings.Contains(s, cascade) {
+		if _, filename, ok := strings.Cut(s, cascade); ok {
+			layout, err := t.parse(strings.TrimSpace(filename))
+			if err != nil {
+				logging.Warn.Printf(t.out, "Cannot decode Void Cascade layout: %v", err)
+				return
+			}
 			t.start = s
-			t.parser.Reset()
+			t.layout = layout
+			for i, room := range layout {
+				t.cards[i] = gui.Card{Name: room.Name, Count: room.Count}
+			}
 			logging.Info.Printf(t.out, "[%s] Void Cascade — run started.", strings.Fields(s)[0])
+			t.show("room layout ready")
 		}
 		return
 	}
@@ -158,13 +156,6 @@ func (t *tracker) line(s string) {
 		return
 	}
 	t.recordCleanse(s)
-	if t.ready {
-		return
-	}
-	if t.parser.Feed(s) {
-		t.ready = true
-		t.show("room layout ready")
-	}
 }
 
 func watch(ctx context.Context, path string, t *tracker) {
@@ -203,9 +194,7 @@ func watch(ctx context.Context, path string, t *tracker) {
 					t.out, t.publish = out, publish
 					if t.start != "" {
 						logging.Info.Printf(out, "[%s] Void Cascade — active run detected.", strings.Fields(t.start)[0])
-						if t.ready {
-							t.show("active run detected")
-						}
+						t.show("active run detected")
 					}
 				}
 			}

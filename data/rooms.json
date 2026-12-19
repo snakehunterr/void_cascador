@@ -1,90 +1,116 @@
 [
   {
+    "id": 13,
     "name": "Melica Lab",
+    "doors": ["E", "W", "S"],
     "scope": "IntMelicaLab",
     "exolizer_count": 3,
     "backdrop": ["BackDropSpace"],
     "bridges": 78
   },
   {
+    "id": 12,
     "name": "Indoctrination Hall",
+    "doors": ["B", "C", "D", "A"],
     "scope": "IntIndoctrinationHall",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 87
   },
   {
+    "id": 1,
     "name": "Cell Block A",
+    "doors": ["S", "N", "W", "E"],
     "scope": "IntCellBlockA",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 105
   },
   {
+    "id": 2,
     "name": "Hydroponics",
+    "doors": ["E", "W", "S", "N2", "N1"],
     "scope": "IntHydroponics",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 119
   },
   {
+    "id": 4,
     "name": "Park B",
+    "doors": ["S", "N", "W", "E"],
     "scope": "IntParkB",
     "exolizer_count": 4,
     "backdrop": ["DuviriBackdrop", "IntParkBBackdrop", "IntParkBackdrop"],
     "bridges": 120
   },
   {
+    "id": 7,
     "name": "Living Quarters",
+    "doors": ["C1", "B2", "D2", "B1"],
     "scope": "IntLivingQuarters",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop", "IntLivingQuartersBackdrop"],
     "bridges": 142
   },
   {
+    "id": 9,
     "name": "Lunaro Court",
+    "doors": ["D2", "A", "D1", "C"],
     "scope": "IntLunaroCourt",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop", "IntLunaroCourtBackdrop"],
     "bridges": 144
   },
   {
+    "id": 5,
     "name": "Park C",
+    "doors": ["S", "N", "W", "E"],
     "scope": "IntParkC",
     "exolizer_count": 4,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 162
   },
   {
+    "id": 10,
     "name": "Amphitheatre",
+    "doors": ["S", "N", "W", "E"],
     "scope": "IntAmphitheatre",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 164
   },
   {
+    "id": 3,
     "name": "Park",
+    "doors": ["S", "N", "W", "E"],
     "scope": "IntPark",
     "exolizer_count": 4,
     "backdrop": ["DuviriBackdrop", "IntParkBackdrop"],
     "bridges": 226
   },
   {
+    "id": 11,
     "name": "Cargo Bay",
+    "doors": ["A", "D", "C"],
     "scope": "IntCargoBay",
     "exolizer_count": 3,
     "backdrop": ["DuviriBackdrop"],
     "bridges": 274
   },
   {
+    "id": 6,
     "name": "Shuttle Bay",
+    "doors": ["D2", "D1", "B2", "B1", "A"],
     "scope": "IntShuttleBay",
     "exolizer_count": 5,
     "backdrop": ["DuviriBackdrop", "IntShuttleBayBackdrop"],
     "bridges": 402
   },
   {
+    "id": 8,
     "name": "School",
+    "doors": ["B", "D", "A"],
     "scope": "IntSchool",
     "exolizer_count": 4,
     "backdrop": ["DuviriBackdrop", "VoidPortalBackdrop"],

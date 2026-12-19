@@ -2,24 +2,28 @@ package app
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"void_cascador/gui"
-	"void_cascador/internal/parsers/scope"
+	"void_cascador/internal/parsers/base64"
 	"void_cascador/internal/stream"
+)
+
+const (
+	testMap  = "LHQ0JAIFLEKy5AmDrg+6GbkhixIiEIIAAAEIQA.lp"
+	hydroMap = "LHQkEAgVfCE0PmQiBiyc0AWcTcCIBBAAAQBCAA.lp"
 )
 
 func testTracker(t *testing.T) tracker {
 	t.Helper()
-	p, err := scope.New()
+	p, err := base64.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tracker{parser: p}
+	return tracker{parse: p.Parse}
 }
 
 func TestRuns(t *testing.T) {
@@ -30,10 +34,7 @@ func TestRuns(t *testing.T) {
 		out.Reset()
 		var frames []gui.View
 		tr.publish = func(frame gui.View) { frames = append(frames, frame) }
-		tr.line("1 " + cascade + "map.lp")
-		for _, pair := range [][2]int{{8, 142}, {2, 402}, {6, 164}} {
-			tr.line(fmt.Sprintf("HighLevelGraph setup %d implicit bridges for zone %d in 1s", pair[1], pair[0]))
-		}
+		tr.line("1 " + cascade + testMap)
 		for _, s := range []string{"CompleteHighLevelGrapInit", "CmdShowPauseMenu", "AbortMissionConfirm", "Ready to extract", "TopMenu.lua: Abort: host/no session"} {
 			tr.line(s)
 		}
@@ -42,7 +43,7 @@ func TestRuns(t *testing.T) {
 		}
 		tr.line("2 " + end)
 		tr.line("3 " + ended)
-		want := gui.Layout{{Name: "Shuttle Bay", Count: 5}, {Name: "Amphitheatre", Count: 3}, {Name: "Living Quarters", Count: 3}}
+		want := gui.Layout{{Name: "Shuttle Bay", Count: 5}, {Name: "Amphitheatre", Count: 3}, {Name: "Hydroponics", Count: 3}}
 		if len(frames) != 2 || frames[0].State != gui.RoomsShown || frames[0].Cards != want || frames[1].State != gui.Dismissing {
 			t.Fatalf("overlay: %v", frames)
 		}
@@ -73,7 +74,7 @@ func TestConcurrentAppendAndReset(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		for _, b := range []byte("1 " + cascade + "map.lp\r\n2 " + completed + "\n") {
+		for _, b := range []byte("1 " + cascade + testMap + "\r\n2 " + completed + "\n") {
 			if _, e := f.Write([]byte{b}); e != nil {
 				f.Close()
 				done <- e
@@ -124,8 +125,7 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 	tr.out, tr.publish = &out, publish
 	first := "195.182 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-94.25, -3, -32)"
 	second := "267.702 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-147, 5.25, -26)"
-	tr.line("1 " + cascade + "map.lp")
-	tr.line("CompleteHighLevelGrapInit")
+	tr.line("1 " + cascade + testMap)
 	tr.line(first)
 	tr.line(cleanse + "-94.250,-3,-32)")
 	tr.line(cleanse + "1,2)")
@@ -147,15 +147,13 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 	if len(frames) != 3 || !strings.Contains(out.String(), "Run ended") {
 		t.Fatal(out.String())
 	}
-	tr.line("3 " + cascade + "map.lp")
-	tr.line("CompleteHighLevelGrapInit")
+	tr.line("3 " + cascade + testMap)
 	if len(frames) != 4 || frames[3].State != gui.RoomsShown {
 		t.Fatal(frames)
 	}
 	tr = testTracker(t)
 	tr.out = &out
-	tr.line("3 " + cascade + "map.lp")
-	tr.line("CompleteHighLevelGrapInit")
+	tr.line("3 " + cascade + testMap)
 	tr.line(first)
 	tr.line(second)
 	tr.publish = publish
@@ -169,8 +167,7 @@ func TestRestoreFirstCleanseView(t *testing.T) {
 	var out bytes.Buffer
 	tr := testTracker(t)
 	tr.out = &out
-	tr.line("1 " + cascade + "map.lp")
-	tr.line("CompleteHighLevelGrapInit")
+	tr.line("1 " + cascade + testMap)
 	tr.line("2 " + cleanse + "1,2,3)")
 	var views []gui.View
 	tr.publish = func(v gui.View) { views = append(views, v) }
@@ -178,8 +175,7 @@ func TestRestoreFirstCleanseView(t *testing.T) {
 	if len(views) != 1 || views[0].State != gui.FirstExolizerCleansed {
 		t.Fatal(views)
 	}
-	tr.line("3 " + cascade + "another.lp")
-	tr.line("CompleteHighLevelGrapInit")
+	tr.line("3 " + cascade + hydroMap)
 	if len(views) != 3 || views[1].State != gui.Dismissing || views[2].State != gui.RoomsShown {
 		t.Fatal(views)
 	}
