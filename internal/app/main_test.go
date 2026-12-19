@@ -9,16 +9,23 @@ import (
 	"testing"
 
 	"void_cascador/gui"
+	"void_cascador/internal/parsers/scope"
 	"void_cascador/internal/stream"
 )
 
-func TestRuns(t *testing.T) {
-	rooms, err := catalog()
-	if err != nil || len(rooms.byScope) != 13 {
-		t.Fatalf("catalog: %v (%d)", err, len(rooms.byScope))
+func testTracker(t *testing.T) tracker {
+	t.Helper()
+	p, err := scope.New()
+	if err != nil {
+		t.Fatal(err)
 	}
+	return tracker{parser: p}
+}
+
+func TestRuns(t *testing.T) {
 	var out bytes.Buffer
-	tr := tracker{rooms: rooms, out: &out}
+	tr := testTracker(t)
+	tr.out = &out
 	for _, end := range []string{completed, ended} {
 		out.Reset()
 		var frames []gui.View
@@ -53,7 +60,8 @@ func TestConcurrentAppendAndReset(t *testing.T) {
 	}
 	var s stream.Stream
 	var out bytes.Buffer
-	tr := tracker{out: &out}
+	tr := testTracker(t)
+	tr.out = &out
 	buf := make([]byte, 128)
 	poll := func() bool {
 		n, r, e := s.Read(path, buf)
@@ -112,11 +120,12 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 	var out bytes.Buffer
 	var frames []gui.View
 	publish := func(f gui.View) { frames = append(frames, f) }
-	tr := tracker{out: &out, publish: publish}
+	tr := testTracker(t)
+	tr.out, tr.publish = &out, publish
 	first := "195.182 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-94.25, -3, -32)"
 	second := "267.702 Script [Info]: ZarimanSurvivalWraithSpawner.lua: Cleansed aura set for pillar at Vector(-147, 5.25, -26)"
 	tr.line("1 " + cascade + "map.lp")
-	tr.line(graphInit)
+	tr.line("CompleteHighLevelGrapInit")
 	tr.line(first)
 	tr.line(cleanse + "-94.250,-3,-32)")
 	tr.line(cleanse + "1,2)")
@@ -139,13 +148,14 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 		t.Fatal(out.String())
 	}
 	tr.line("3 " + cascade + "map.lp")
-	tr.line(graphInit)
+	tr.line("CompleteHighLevelGrapInit")
 	if len(frames) != 4 || frames[3].State != gui.RoomsShown {
 		t.Fatal(frames)
 	}
-	tr = tracker{out: &out}
+	tr = testTracker(t)
+	tr.out = &out
 	tr.line("3 " + cascade + "map.lp")
-	tr.line(graphInit)
+	tr.line("CompleteHighLevelGrapInit")
 	tr.line(first)
 	tr.line(second)
 	tr.publish = publish
@@ -157,9 +167,10 @@ func TestHideAfterDistinctCleanses(t *testing.T) {
 
 func TestRestoreFirstCleanseView(t *testing.T) {
 	var out bytes.Buffer
-	tr := tracker{out: &out}
+	tr := testTracker(t)
+	tr.out = &out
 	tr.line("1 " + cascade + "map.lp")
-	tr.line(graphInit)
+	tr.line("CompleteHighLevelGrapInit")
 	tr.line("2 " + cleanse + "1,2,3)")
 	var views []gui.View
 	tr.publish = func(v gui.View) { views = append(views, v) }
@@ -168,7 +179,7 @@ func TestRestoreFirstCleanseView(t *testing.T) {
 		t.Fatal(views)
 	}
 	tr.line("3 " + cascade + "another.lp")
-	tr.line(graphInit)
+	tr.line("CompleteHighLevelGrapInit")
 	if len(views) != 3 || views[1].State != gui.Dismissing || views[2].State != gui.RoomsShown {
 		t.Fatal(views)
 	}

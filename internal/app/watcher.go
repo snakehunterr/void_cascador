@@ -6,59 +6,44 @@ import (
 	"io"
 	"math"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"void_cascador/gui"
 	"void_cascador/internal/logging"
+	"void_cascador/internal/parsers/scope"
 	"void_cascador/internal/stream"
 )
 
+type roomParser interface {
+	Reset()
+	Feed(string) bool
+	RoomAt(int) (scope.Room, string)
+}
+
 type run struct {
-	start      string
-	bridgeKeys map[string]string
-	scopes     []string
-	backdrops  map[string]string
-	ready      bool
-	cleansed   map[[3]float64]int
-	visible    bool
+	start    string
+	ready    bool
+	cleansed map[[3]float64]int
+	visible  bool
 }
 
 type tracker struct {
 	run
-	rooms   roomCatalog
+	parser  roomParser
 	out     io.Writer
 	publish func(gui.View)
 	cards   gui.Layout
-}
-
-func (t *tracker) roomAt(i int, zone string) (room, string) {
-	if len(t.scopes) == len(zones) {
-		scope := t.scopes[i]
-		return t.rooms.byScope[scope], "scope=" + scope
-	}
-	key := t.bridgeKeys[zone]
-	if r, ok := t.rooms.byBridges[key]; ok {
-		return r, "bridges=" + key
-	}
-	name := t.backdrops[zone]
-	if scope := t.rooms.backdropScope[name]; scope != "" {
-		return t.rooms.byScope[scope], "backdrop=" + name
-	}
-	if key != "" {
-		return room{}, "bridges=" + key
-	}
-	return room{}, ""
 }
 
 func (t *tracker) show(reason string) {
 	total := 0
 	var counts []string
 	var cards gui.Layout
-	for i, z := range zones {
-		r, source := t.roomAt(i, z)
+	for i := range cards {
+		z := [...]string{"2", "6", "8"}[i]
+		r, source := t.parser.RoomAt(i)
 		switch {
 		case source == "":
 			cards[i].Name = "No data"
@@ -73,7 +58,7 @@ func (t *tracker) show(reason string) {
 			counts = append(counts, fmt.Sprint(r.Count))
 		}
 	}
-	if len(counts) == len(zones) {
+	if len(counts) == len(cards) {
 		logging.Info.Printf(t.out, "%s · %d Exolizers total", strings.Join(counts, " → "), total)
 	}
 	if t.publish == nil || t.visible {
@@ -148,27 +133,6 @@ func (t *tracker) recordCleanse(s string) {
 	}
 }
 
-func (t *tracker) collectRooms(s string) {
-	if m := roomScope.FindStringSubmatch(s); m != nil {
-		if _, known := t.rooms.byScope[m[1]]; known && !slices.Contains(t.scopes, m[1]) {
-			t.scopes = append(t.scopes, m[1])
-		}
-	}
-	for _, pattern := range backdropPatterns {
-		if m := pattern.FindStringSubmatch(s); m != nil && t.rooms.backdropScope[m[1]] != "" {
-			old, exists := t.backdrops[m[2]]
-			if !exists || old == m[1] {
-				t.backdrops[m[2]] = m[1]
-			} else {
-				t.backdrops[m[2]] = ""
-			}
-		}
-	}
-	if m := bridge.FindStringSubmatch(s); m != nil {
-		t.bridgeKeys[m[2]] = m[1]
-	}
-}
-
 func (t *tracker) line(s string) {
 	if strings.Contains(s, batch) {
 		if s == t.start {
@@ -179,7 +143,8 @@ func (t *tracker) line(s string) {
 		}
 		t.clear("loading a new map")
 		if strings.Contains(s, cascade) {
-			t.run = run{start: s, bridgeKeys: make(map[string]string), backdrops: make(map[string]string)}
+			t.start = s
+			t.parser.Reset()
 			logging.Info.Printf(t.out, "[%s] Void Cascade — run started.", strings.Fields(s)[0])
 		}
 		return
@@ -196,9 +161,7 @@ func (t *tracker) line(s string) {
 	if t.ready {
 		return
 	}
-	t.collectRooms(s)
-	legacyLayoutReady := len(t.scopes) == 0 && len(t.bridgeKeys) == len(zones)
-	if legacyLayoutReady || strings.Contains(s, graphInit) || strings.Contains(s, graphInitAlt) {
+	if t.parser.Feed(s) {
 		t.ready = true
 		t.show("room layout ready")
 	}

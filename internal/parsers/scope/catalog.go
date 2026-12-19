@@ -1,4 +1,4 @@
-package app
+package scope
 
 import (
 	"encoding/json"
@@ -8,7 +8,7 @@ import (
 	"void_cascador/data"
 )
 
-type room struct {
+type Room struct {
 	Name     string
 	Scope    string
 	Backdrop []string
@@ -17,20 +17,20 @@ type room struct {
 }
 
 type roomCatalog struct {
-	byScope       map[string]room
-	byBridges     map[string]room
+	byScope       map[string]Room
+	byBridges     map[string]Room
 	backdropScope map[string]string
 }
 
-func catalog() (roomCatalog, error) {
-	var entries []room
+func loadCatalog() (roomCatalog, error) {
+	var entries []Room
 	if err := json.Unmarshal(data.RoomsJSON, &entries); err != nil {
 		return roomCatalog{}, fmt.Errorf("data/rooms.json: %w", err)
 	}
 	if len(entries) == 0 {
 		return roomCatalog{}, fmt.Errorf("room catalog is empty")
 	}
-	rooms := roomCatalog{byScope: make(map[string]room), byBridges: make(map[string]room), backdropScope: make(map[string]string)}
+	rooms := roomCatalog{byScope: make(map[string]Room), byBridges: make(map[string]Room), backdropScope: make(map[string]string)}
 	for _, r := range entries {
 		k := strconv.Itoa(r.Bridges)
 		if r.Bridges <= 0 || r.Scope == "" || r.Name == "" || r.Count <= 0 {
