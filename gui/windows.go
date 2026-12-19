@@ -17,6 +17,7 @@ import (
 	"time"
 	"unsafe"
 
+	"void_cascador/internal/geometry"
 	"void_cascador/internal/logging"
 )
 
@@ -95,7 +96,11 @@ type bitmapHeader struct {
 }
 
 type windowsUI struct {
-	notifications                                        *notificationPreference
+	workArea                                             rect
+	routeWindow                                          uintptr
+	mapPref                                              *preference
+	route, pendingRoute                                  []geometry.Room
+	notifications                                        *preference
 	popupMenu                                            uintptr
 	window, control, instance, icon, fontName, fontCount uintptr
 	activeIcon                                           uintptr
@@ -119,6 +124,8 @@ type windowsUI struct {
 }
 
 const (
+	menuRoute         = 5
+	wmRoute           = 0x8006
 	menuNotifications = 4
 	wmUpdate          = 0x8001
 	wmTrayUpdate      = 0x8005
@@ -130,7 +137,7 @@ const (
 
 var activeUI *windowsUI
 
-func monitorRect(index int) rect {
+func monitorRects(index int) (rect, rect) {
 	var monitors []monitorInfo
 	cb := syscall.NewCallback(func(handle, dc, r, l uintptr) uintptr {
 		m := monitorInfo{Size: uint32(unsafe.Sizeof(monitorInfo{}))}
@@ -142,13 +149,14 @@ func monitorRect(index int) rect {
 	win("EnumDisplayMonitors", 0, 0, cb, 0)
 	sort.SliceStable(monitors, func(i, j int) bool { return monitors[i].Flags&1 > monitors[j].Flags&1 })
 	if len(monitors) == 0 {
-		return rect{0, 0, int32(win("GetSystemMetrics", 0)), int32(win("GetSystemMetrics", 1))}
+		area := rect{0, 0, int32(win("GetSystemMetrics", 0)), int32(win("GetSystemMetrics", 1))}
+		return area, area
 	}
 	if index < 1 || index > len(monitors) {
 		logging.Warn.Printf(os.Stderr, "Display %d is unavailable. Using the primary display.", index)
 		index = 1
 	}
-	return monitors[index-1].Monitor
+	return monitors[index-1].Monitor, monitors[index-1].Work
 }
 
 func (u *windowsUI) requestQuit() {
@@ -216,6 +224,11 @@ func (u *windowsUI) popup() {
 		flags = 0x8
 	}
 	win("AppendMenuW", menu, flags, menuNotifications, ptr(wide("Уведомления о разломах")))
+	flags = 0
+	if u.mapPref.enabled.Load() {
+		flags = 8
+	}
+	win("AppendMenuW", menu, flags, menuRoute, ptr(wide("Показывать карту")))
 	win("AppendMenuW", menu, 0, 1, ptr(wide("Выход")))
 	var p point
 	win("GetCursorPos", ptr(&p))
@@ -223,6 +236,9 @@ func (u *windowsUI) popup() {
 	result := win("TrackPopupMenu", menu, 0x100|2, signed(int(p.X)), signed(int(p.Y)), 0, u.control, 0)
 	win("PostMessageW", u.control, 0, 0, 0)
 	switch result {
+	case menuRoute:
+		u.mapPref.toggle()
+		u.refreshRoute()
 	case menuNotifications:
 		u.notifications.toggle()
 	case 1:
@@ -240,6 +256,12 @@ func windowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		return 0
 	}
 	switch msg {
+	case wmRoute:
+		u.mu.Lock()
+		u.route = u.pendingRoute
+		u.mu.Unlock()
+		u.refreshRoute()
+		return 0
 	case wmTrayUpdate:
 		u.mu.Lock()
 		v := u.pendingTray
@@ -273,24 +295,25 @@ func windowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		u.tick()
 		return 0
 	case 0x7e, 0x2e0:
-		if hwnd == u.window {
+		if hwnd == u.window || hwnd == u.routeWindow {
 			win("PostMessageW", u.control, wmLayout, 0, 0)
 		}
 		return 0
 	case wmLayout:
 		u.relayout()
+		u.refreshRoute()
 		u.tick()
 		return 0
 	case 0x84:
-		if hwnd == u.window {
+		if hwnd == u.window || hwnd == u.routeWindow {
 			return ^uintptr(0)
 		}
 	case 0x21:
-		if hwnd == u.window {
+		if hwnd == u.window || hwnd == u.routeWindow {
 			return 3
 		}
 	case 0x14:
-		if hwnd == u.window {
+		if hwnd == u.window || hwnd == u.routeWindow {
 			return 1
 		}
 
@@ -299,7 +322,7 @@ func windowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 }
 
 func (u *windowsUI) relayout() {
-	u.monitor = monitorRect(u.display)
+	u.monitor, u.workArea = monitorRects(u.display)
 	u.scale = 1
 	if proc := user32.NewProc("GetDpiForWindow"); proc.Find() == nil {
 		dpi, _, _ := proc.Call(u.window)
@@ -414,10 +437,9 @@ func (f *overlayFrame) close() {
 	*f = overlayFrame{}
 }
 
-func (u *windowsUI) prepareFrame() bool {
-	f := &u.frame
+func (f *overlayFrame) allocate(width, height int) bool {
 	if f.dc == 0 {
-		header := bitmapHeader{Size: 40, Width: int32(u.width), Height: -int32(u.height), Planes: 1, Bits: 32}
+		header := bitmapHeader{Size: 40, Width: int32(width), Height: -int32(height), Planes: 1, Bits: 32}
 		var bits unsafe.Pointer
 		f.bitmap, _, _ = createDIBSection.Call(0, uintptr(unsafe.Pointer(&header)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
 		f.dc = gdi("CreateCompatibleDC", 0)
@@ -430,7 +452,15 @@ func (u *windowsUI) prepareFrame() bool {
 			f.close()
 			return false
 		}
-		f.pixels = unsafe.Slice((*uint32)(bits), u.width*u.height)
+		f.pixels = unsafe.Slice((*uint32)(bits), width*height)
+	}
+	return true
+}
+
+func (u *windowsUI) prepareFrame() bool {
+	f := &u.frame
+	if !f.allocate(u.width, u.height) {
+		return false
 	}
 	if f.view == u.view {
 		return true
@@ -481,10 +511,14 @@ func (u *windowsUI) present(x, y int, opacity byte, elapsed float64) bool {
 	if u.view.State == FirstExolizerCleansed || u.view.State == Dismissing {
 		drawRim(u.frame.pixels, u.frame.rim, elapsed, u.view.State == Dismissing)
 	}
-	dst, size, src := point{int32(x), int32(y)}, point{int32(u.width), int32(u.height)}, point{}
+	return u.frame.present(u.window, x, y, u.width, u.height, opacity)
+}
+
+func (f *overlayFrame) present(window uintptr, x, y, width, height int, opacity byte) bool {
+	dst, size, src := point{int32(x), int32(y)}, point{int32(width), int32(height)}, point{}
 	blend := [4]byte{0, 0, opacity, 1}
-	ok, _, _ := updateLayeredWindow.Call(u.window, 0, uintptr(unsafe.Pointer(&dst)), uintptr(unsafe.Pointer(&size)),
-		u.frame.dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), 2)
+	ok, _, _ := updateLayeredWindow.Call(window, 0, uintptr(unsafe.Pointer(&dst)), uintptr(unsafe.Pointer(&size)),
+		f.dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), 2)
 	return ok != 0
 }
 
@@ -528,14 +562,14 @@ func loadIcon(active bool) uintptr {
 	return win("CreateIconIndirect", ptr(&info))
 }
 
-func Run(corner Corner, display int, debug bool, quit func(), watch func(func(View), func(Tray), Notify)) {
+func Run(corner Corner, display int, debug bool, quit func(), watch Watch) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if p := user32.NewProc("SetProcessDpiAwarenessContext"); p.Find() == nil {
 		p.Call(^uintptr(3))
 	}
 	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
-	u := &windowsUI{notifications: loadNotificationPreference(), instance: instance, corner: corner, display: display, debug: debug, quit: quit}
+	u := &windowsUI{mapPref: loadMapPreference(), notifications: loadNotificationPreference(), instance: instance, corner: corner, display: display, debug: debug, quit: quit}
 	activeUI = u
 	defer func() { activeUI = nil }()
 	className := wide("VoidCascadorWindow")
@@ -558,6 +592,12 @@ func Run(corner Corner, display int, debug bool, quit func(), watch func(func(Vi
 		logging.Error.Printf(os.Stderr, "Cannot create overlay windows")
 		quit()
 		return
+	}
+	u.routeWindow = win("CreateWindowExW", 0x80000|0x20|0x80|0x8000000|8, ptr(className), ptr(wide("Void Cascador Map")), 0x80000000, 0, 0, 1, 1, 0, 0, instance, 0)
+	if u.routeWindow != 0 {
+		defer win("DestroyWindow", u.routeWindow)
+	} else {
+		logging.Error.Printf(os.Stderr, "Cannot create map overlay")
 	}
 	defer win("DestroyWindow", u.control)
 	defer win("DestroyWindow", u.window)
@@ -586,7 +626,7 @@ func Run(corner Corner, display int, debug bool, quit func(), watch func(func(Vi
 			u.pendingTray = v
 			u.mu.Unlock()
 			win("PostMessageW", u.control, wmTrayUpdate, 0, 0)
-		}, u.notifications.filter(u.notify))
+		}, u.notifications.filter(u.notify), u.setRoute)
 		win("PostMessageW", u.control, wmDone, 0, 0)
 	}()
 	defer func() { quit(); <-done }()

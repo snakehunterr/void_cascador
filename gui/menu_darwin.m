@@ -1,14 +1,21 @@
 #import <Cocoa/Cocoa.h>
 
 extern void menuQuit(void);
+extern int menuMapState(int toggle);
+extern void refreshRoute(void);
 extern int menuNotificationState(int toggle);
 
 @interface VCCMenuActions : NSObject
+- (void)toggleMap:(NSMenuItem *)item;
 - (void)quit:(id)sender;
 - (void)toggleNotifications:(NSMenuItem *)item;
 @end
 
 @implementation VCCMenuActions
+- (void)toggleMap:(NSMenuItem *)item {
+    item.state = menuMapState(1) ? NSControlStateValueOn : NSControlStateValueOff;
+    refreshRoute();
+}
 - (void)toggleNotifications:(NSMenuItem *)item {
     item.state = menuNotificationState(1) ? NSControlStateValueOn : NSControlStateValueOff;
 }
@@ -89,6 +96,9 @@ void createStatusMenu(void) {
     NSMenuItem *notifications = [menu addItemWithTitle:@"Уведомления о разломах" action:@selector(toggleNotifications:) keyEquivalent:@""];
     notifications.target = actions;
     notifications.state = menuNotificationState(0) ? NSControlStateValueOn : NSControlStateValueOff;
+    NSMenuItem *map = [menu addItemWithTitle:@"Показывать карту" action:@selector(toggleMap:) keyEquivalent:@""];
+    map.target = actions;
+    map.state = menuMapState(0) ? NSControlStateValueOn : NSControlStateValueOff;
     [menu addItem:quit];
     statusItem.menu = menu;
 }

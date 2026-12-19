@@ -9,34 +9,46 @@ import (
 	"void_cascador/internal/logging"
 )
 
-type notificationPreference struct {
-	path    string
-	enabled atomic.Bool
+type preference struct {
+	defaultOn bool
+	path      string
+	enabled   atomic.Bool
 }
 
-func loadNotificationPreference() *notificationPreference {
-	p := &notificationPreference{}
+func loadNotificationPreference() *preference {
+	return loadPreference("fissure-notifications.enabled", false)
+}
+
+func loadMapPreference() *preference {
+	return loadPreference("route-map.disabled", true)
+}
+
+func loadPreference(name string, defaultOn bool) *preference {
+	p := &preference{defaultOn: defaultOn}
+	p.enabled.Store(defaultOn)
 	dir, err := os.UserConfigDir()
 	if err == nil {
-		p.path = filepath.Join(dir, "void_cascador", "fissure-notifications.enabled")
+		p.path = filepath.Join(dir, "void_cascador", name)
 		var info os.FileInfo
 		info, err = os.Stat(p.path)
-		p.enabled.Store(err == nil && info.Mode().IsRegular())
+		if err == nil && info.Mode().IsRegular() {
+			p.enabled.Store(!defaultOn)
+		}
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		logging.Warn.Printf(os.Stderr, "Cannot read notification preference: %v", err)
+		logging.Warn.Printf(os.Stderr, "Cannot read preference: %v", err)
 	}
 	return p
 }
 
-func (p *notificationPreference) toggle() bool {
+func (p *preference) toggle() bool {
 	on := !p.enabled.Load()
 	p.enabled.Store(on)
 	var err error
 	if p.path == "" {
 		return on
 	}
-	if on {
+	if on != p.defaultOn {
 		if err = os.MkdirAll(filepath.Dir(p.path), 0700); err == nil {
 			var file *os.File
 			file, err = os.OpenFile(p.path, os.O_CREATE|os.O_WRONLY, 0600)
@@ -48,12 +60,12 @@ func (p *notificationPreference) toggle() bool {
 		err = os.Remove(p.path)
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		logging.Warn.Printf(os.Stderr, "Cannot save notification preference: %v", err)
+		logging.Warn.Printf(os.Stderr, "Cannot save preference: %v", err)
 	}
 	return on
 }
 
-func (p *notificationPreference) filter(send Notify) Notify {
+func (p *preference) filter(send Notify) Notify {
 	return func(title, body string) {
 		if p.enabled.Load() {
 			send(title, body)

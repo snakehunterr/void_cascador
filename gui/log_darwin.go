@@ -30,7 +30,7 @@ func menuQuit() {
 	quitAction()
 }
 
-var menuNotifications *notificationPreference
+var menuNotifications *preference
 
 //export menuNotificationState
 func menuNotificationState(toggle C.int) C.int {
@@ -38,6 +38,19 @@ func menuNotificationState(toggle C.int) C.int {
 		menuNotifications.toggle()
 	}
 	if menuNotifications.enabled.Load() {
+		return 1
+	}
+	return 0
+}
+
+var menuMap *preference
+
+//export menuMapState
+func menuMapState(toggle C.int) C.int {
+	if toggle != 0 {
+		menuMap.toggle()
+	}
+	if menuMap.enabled.Load() {
 		return 1
 	}
 	return 0

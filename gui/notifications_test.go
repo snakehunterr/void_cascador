@@ -32,3 +32,16 @@ func TestNotificationPreference(t *testing.T) {
 		t.Fatalf("delivered notifications: %v", received)
 	}
 }
+
+func TestMapPreference(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("AppData", dir)
+	p := loadMapPreference()
+	if !p.enabled.Load() || p.toggle() || loadMapPreference().enabled.Load() {
+		t.Fatal("expected saved map opt-out")
+	}
+	if !p.toggle() || !loadMapPreference().enabled.Load() || loadNotificationPreference().enabled.Load() {
+		t.Fatal("map preference should be independent of notifications")
+	}
+}

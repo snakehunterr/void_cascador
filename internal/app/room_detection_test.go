@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"void_cascador/gui"
+	"void_cascador/internal/geometry"
 )
 
 func TestOnlyLayoutFilenameDeterminesRooms(t *testing.T) {
@@ -58,5 +59,44 @@ func TestWatchRestoresLayoutFromFilename(t *testing.T) {
 	want := gui.Layout{{Name: "Park B", Count: 4}, {Name: "Hydroponics", Count: 3}, {Name: "School", Count: 4}}
 	if len(views) != 1 || views[0].State != gui.FirstExolizerCleansed || views[0].Cards != want {
 		t.Fatalf("restored: %v", views)
+	}
+}
+
+func TestMapOutlivesCards(t *testing.T) {
+	for _, end := range []string{completed, ended, cascade + "invalid.lp", batch + "other.lp"} {
+		tr := testTracker(t)
+		tr.out = io.Discard
+		tr.publish = func(gui.View) {}
+		var maps [][]geometry.Room
+		tr.showMap = func(m []geometry.Room) { maps = append(maps, m) }
+		tr.line("1 " + cascade + hydroMap)
+		tr.line("2 " + cleanse + "1,2,3)")
+		tr.line("3 " + cleanse + "2,3,4)")
+		if tr.visible || len(maps) != 1 || len(maps[0]) != 3 || maps[0][1].Name != "Hydroponics" {
+			t.Fatal(maps)
+		}
+		tr.line("4 " + end)
+		if len(maps) != 2 || maps[1] != nil {
+			t.Fatalf("stale map after %s", end)
+		}
+	}
+}
+
+func TestRestoreMapAfterCleanses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "EE.log")
+	lines := []string{"1 " + cascade + testMap, "2 " + ended, "3 " + cascade + hydroMap, "4 " + cleanse + "1,2,3)", "5 " + cleanse + "2,3,4)"}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	tr := testTracker(t)
+	tr.out = io.Discard
+	tr.publish = func(gui.View) { t.Fatal("cards should be hidden") }
+	var maps [][]geometry.Room
+	tr.showMap = func(m []geometry.Room) { maps = append(maps, m); cancel() }
+	watch(ctx, path, &tr)
+	if len(maps) != 1 || len(maps[0]) != 3 || maps[0][0].Name != "Park B" {
+		t.Fatal(maps)
 	}
 }

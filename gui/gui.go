@@ -1,5 +1,7 @@
 package gui
 
+import "void_cascador/internal/geometry"
+
 type Card struct {
 	Name  string
 	Count int
@@ -40,3 +42,6 @@ type Tray struct {
 }
 
 type Notify func(title, body string)
+
+type ShowMap func([]geometry.Room)
+type Watch func(func(View), func(Tray), Notify, ShowMap)

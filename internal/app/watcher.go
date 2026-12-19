@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"void_cascador/gui"
+	"void_cascador/internal/geometry"
 	"void_cascador/internal/logging"
 	"void_cascador/internal/parsers/base64"
 	"void_cascador/internal/stream"
@@ -29,6 +30,7 @@ type tracker struct {
 	parse   func(string) (base64.Layout, error)
 	out     io.Writer
 	publish func(gui.View)
+	showMap gui.ShowMap
 }
 
 func (t *tracker) show(reason string) {
@@ -54,6 +56,9 @@ func (t *tracker) show(reason string) {
 	if t.publish == nil || t.visible {
 		return
 	}
+	if t.showMap != nil && t.start != "" {
+		t.showMap(geometry.Route(t.layout))
+	}
 	if len(t.cleansed) >= hideAfter {
 		logging.Info.Printf(t.out, "Overlay not shown — %d distinct Exolizers already cleansed.", len(t.cleansed))
 		return
@@ -78,6 +83,9 @@ func (t *tracker) hide(reason string) {
 
 func (t *tracker) clear(reason string) {
 	t.hide(reason)
+	if t.start != "" && t.publish != nil && t.showMap != nil {
+		t.showMap(nil)
+	}
 	t.run = run{}
 }
 

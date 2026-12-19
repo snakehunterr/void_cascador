@@ -9,6 +9,9 @@ package gui
 #import <QuartzCore/QuartzCore.h>
 #include <stdlib.h>
 
+extern void createRoutePanel(NSPanel *cards, NSUInteger display, BOOL debug);
+extern void setRoute(const void *pixels, int width, int height);
+extern void refreshRoute(void);
 extern void createStatusMenu(void);
 extern void setTrayState(int active, const char *tip, const char *remaining);
 extern void setAppIcon(const void *bytes, unsigned long length);
@@ -96,6 +99,7 @@ static void diagnose(void) {
 }
 
 static void refresh(void) {
+    refreshRoute();
     if (!shown) return;
     place();
     [panel orderFrontRegardless];
@@ -291,6 +295,7 @@ static void launch(int corner, int display, int debug) {
         counts[i] = label(tile,NSMakeRect(3,6,side-6,52),
             [NSFont monospacedDigitSystemFontOfSize:40 weight:NSFontWeightBold],accent);
     }
+    createRoutePanel(panel, displayIndex, debugOverlay);
     makeRim();
     place();
     id observer = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification
@@ -354,6 +359,9 @@ import (
 	_ "embed"
 	"runtime"
 	"unsafe"
+
+	"void_cascador/gui/routemap"
+	"void_cascador/internal/geometry"
 )
 
 //go:embed assets/icon.png
@@ -361,9 +369,11 @@ var iconPNG []byte
 
 func init() { runtime.LockOSThread() }
 
-func Run(position Corner, display int, debug bool, quit func(), watch func(func(View), func(Tray), Notify)) {
+func Run(position Corner, display int, debug bool, quit func(), watch Watch) {
 	notifications := loadNotificationPreference()
 	menuNotifications = notifications
+	menuMap = loadMapPreference()
+	defer func() { menuMap = nil }()
 	defer func() { menuNotifications = nil }()
 	quitAction = quit
 	defer func() { quitAction = nil }()
@@ -397,7 +407,14 @@ func Run(position Corner, display int, debug bool, quit func(), watch func(func(
 				active = 1
 			}
 			C.setTrayState(active, tip, remaining)
-		}, notifications.filter(notify))
+		}, notifications.filter(notify), func(rooms []geometry.Room) {
+			if len(rooms) == 0 {
+				C.setRoute(nil, 0, 0)
+				return
+			}
+			img := routemap.Render(rooms, 2)
+			C.setRoute(unsafe.Pointer(&img.Pix[0]), C.int(img.Bounds().Dx()), C.int(img.Bounds().Dy()))
+		})
 		C.finish()
 	}()
 	var diagnostics C.int
