@@ -2,16 +2,14 @@
 
 [![Версия Go](https://img.shields.io/badge/Go-1.27.4-007D9C?logo=go&logoColor=white)](go.mod)
 
+Оверлей для режима **Void Cascade** в Warframe.
+
 ## Быстрый старт
 
 Скачайте сборку для своей платформы из [последнего релиза](https://github.com/snakehunterr/void_cascador/releases/latest):
 
 - [Windows x64 — void_cascador.exe](https://github.com/snakehunterr/void_cascador/releases/latest/download/void_cascador.exe)
 - [macOS Apple Silicon — void_cascador.tar.gz](https://github.com/snakehunterr/void_cascador/releases/latest/download/void_cascador.tar.gz)
-
-Оверлей для режима **Void Cascade** в Warframe. Когда загружается миссия, Void Cascador читает игровой журнал `EE.log`, распознаёт три комнаты и показывает их по порядку. Число на каждой карточке - количество экзолайзеров в этой комнате.
-
-После очистки первого экзолайзера по краю оверлея начинает двигаться жёлтая подсветка. После очистки второго оверлей скрывается до следующей миссии. Повторная очистка на тех же координатах считается одним экзолайзером.
 
 ## Карта маршрута
 
